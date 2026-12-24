@@ -19,6 +19,7 @@ import { bindRadioGroup, segmentedOptions } from '../ui/segmented'
 import { renderRouting } from './routing'
 import { renderControlPlane } from './control'
 import { renderSkills } from './skills'
+import { renderTemplateList } from './templates'
 
 // ---- Tabs ----
 
@@ -115,6 +116,7 @@ const savedVerification = (): VerificationSettings => snapshot.settings.verifica
 export function renderSettings(): void {
   renderAppearance()
   if (!generalText || typeof snapshot === 'undefined') return
+  renderTemplateList()
   const { settings } = snapshot
   generalText.reflect('max-parallel', settings.maxParallelTasks)
   generalText.reflect('cooldown-minutes', settings.quotaCooldownMinutes)

@@ -4,10 +4,11 @@ import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { classifyTask, estimateTokens } from '../shared/classify'
 import { freshDefaults } from '../shared/defaults'
+import { MAX_TEMPLATES, MAX_TEMPLATE_NAME, templateFromTask, templateProblem, templateToInput } from '../shared/templates'
 import { activeSessions, sessionWindowExpired } from '../shared/sessions'
 import { describeCandidate } from '../shared/model-profiles'
 import type {
-  ActivityEvent, AdvisorPreviewInput, AdvisorPreviewResult, AdvisorTestResult, AppSettings, AppSnapshot, BranchRepo, ChatContextItem, ContextSample, ControlPlaneProfile, ConversationTurn, CreateTaskInput, ForgeStatus, McpServerConfig, McpTestResult, OutcomeStats, ProviderConfig, ProviderPatch, ProviderRuntime, ProxyTask, PullRequestInput, ResolvedSkill, RoutingAdvice, RoutingAdvisorSettings, SessionInfo, SkillCatalog, StreamEvent, SubTask, TaskAttempt, TaskFileContent, TaskType, TaskWorkspaceSnapshot, UsageDay, UsageSample, VerificationReport, Workspace, WorkspaceEntry, WorkspaceStreamEvent, WorkspaceView
+  ActivityEvent, AdvisorPreviewInput, AdvisorPreviewResult, AdvisorTestResult, AppSettings, AppSnapshot, BranchRepo, ChatContextItem, ContextSample, ControlPlaneProfile, ConversationTurn, CreateTaskInput, ForgeStatus, McpServerConfig, McpTestResult, OutcomeStats, ProviderConfig, ProviderPatch, ProviderRuntime, ProxyTask, TaskTemplate, PullRequestInput, ResolvedSkill, RoutingAdvice, RoutingAdvisorSettings, SessionInfo, SkillCatalog, StreamEvent, SubTask, TaskAttempt, TaskFileContent, TaskType, TaskWorkspaceSnapshot, UsageDay, UsageSample, VerificationReport, Workspace, WorkspaceEntry, WorkspaceStreamEvent, WorkspaceView
 } from '../shared/types'
 
 // Tool names that mutate files, mapped to the change action to record.
@@ -134,6 +135,7 @@ export class OrchestrationEngine extends EventEmitter {
     this.settings.notifications ??= freshDefaults().notifications
     this.settings.learnFromOutcomes ??= true
     this.settings.advisor ??= freshDefaults().advisor
+    this.settings.templates ??= []
     this.tasks = state.tasks
     this.workspaces = state.workspaces ?? []
     await this.mcpAuth?.initialize()
@@ -352,6 +354,53 @@ export class OrchestrationEngine extends EventEmitter {
       return
     }
     this.controllers.get(taskId)?.abort()
+  }
+
+  // --- Task templates. The only writers of settings.templates. ---
+
+  async saveTemplate(taskId: string, name: string): Promise<AppSnapshot> {
+    const task = this.findTask(taskId)
+    const trimmed = this.templateName(name)
+    if (this.settings.templates.length >= MAX_TEMPLATES) throw new Error(`You can keep up to ${MAX_TEMPLATES} templates. Delete one before saving another.`)
+    this.settings.templates = [...this.settings.templates, templateFromTask(task, trimmed, randomUUID(), new Date().toISOString())]
+    await this.persistAndEmit()
+    return this.snapshot()
+  }
+
+  async renameTemplate(templateId: string, name: string): Promise<AppSnapshot> {
+    const template = this.findTemplate(templateId)
+    template.name = this.templateName(name, templateId)
+    await this.persistAndEmit()
+    return this.snapshot()
+  }
+
+  async deleteTemplate(templateId: string): Promise<AppSnapshot> {
+    this.findTemplate(templateId)
+    this.settings.templates = this.settings.templates.filter((item) => item.id !== templateId)
+    await this.persistAndEmit()
+    return this.snapshot()
+  }
+
+  // Goes through createTask, so validation, advice and queueing match a composer run.
+  async runTemplate(templateId: string): Promise<ProxyTask> {
+    const template = this.findTemplate(templateId)
+    const problem = templateProblem(template, this.settings.providers)
+    if (problem) throw new Error(problem)
+    return await this.createTask(templateToInput(template))
+  }
+
+  private findTemplate(templateId: string): TaskTemplate {
+    const template = this.settings.templates.find((item) => item.id === templateId)
+    if (!template) throw new Error('That template no longer exists.')
+    return template
+  }
+
+  private templateName(name: string, ownId?: string): string {
+    const trimmed = name.trim()
+    if (!trimmed) throw new Error('Give the template a name.')
+    if (trimmed.length > MAX_TEMPLATE_NAME) throw new Error(`Template names can be at most ${MAX_TEMPLATE_NAME} characters.`)
+    if (this.settings.templates.some((item) => item.id !== ownId && item.name.toLowerCase() === trimmed.toLowerCase())) throw new Error(`A template named “${trimmed}” already exists. Choose another name.`)
+    return trimmed
   }
 
   async retryTask(taskId: string): Promise<ProxyTask> {
@@ -1610,7 +1659,7 @@ export class OrchestrationEngine extends EventEmitter {
       const directory = await stat(cwd)
       if (!directory.isDirectory()) throw new Error('not a directory')
     } catch {
-      throw new Error('The working directory does not exist or cannot be accessed.')
+      throw new Error(`The working directory does not exist or cannot be accessed: ${cwd}`)
     }
   }
 

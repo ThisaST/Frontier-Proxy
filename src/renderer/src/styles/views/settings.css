@@ -111,3 +111,16 @@ label.settings-row-label { cursor: pointer; }
 
 /* Help under a field (the compose card's Compare note overrides its size). */
 .field-help { color: var(--fg-faint); font-size: var(--fs-12); line-height: 1.45; margin: 8px 0 0; }
+
+/* Task templates: name and description on the left, actions wrapping on the right. */
+.template-list { list-style: none; margin: 0; padding: 0; }
+.template-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-3); padding: var(--s-3); border-bottom: 1px solid var(--border); }
+.template-row:last-child { border-bottom: 0; }
+.template-row-main { flex: 1 1 220px; min-width: 0; display: grid; justify-items: start; gap: var(--s-1); }
+.template-row-main .input { width: 100%; }
+.template-row-main .status { font-size: var(--fs-12); }
+.template-row-name { font-size: var(--fs-13); overflow-wrap: anywhere; }
+.template-row-meta { color: var(--fg-muted); font-size: var(--fs-12); overflow-wrap: anywhere; }
+.template-row-error { margin: 0; }
+.template-row-error:empty { display: none; }
+.template-row-actions { display: flex; flex-wrap: wrap; gap: var(--s-1); }

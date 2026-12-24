@@ -3,7 +3,7 @@
 // Only the icons actually used are imported by name so the bundle only carries
 // those.
 import {
-  AlertTriangle as TriangleAlert, Building2, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Circle, Clock,
+  AlertTriangle as TriangleAlert, Bookmark, Building2, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Circle, Clock,
   Command, Cpu, Eye, FileText, Folder, FolderOpen, GitBranch, GitPullRequest, House, ListChecks, LoaderCircle, Maximize2,
   Merge, Minimize2, MessagesSquare, MoreHorizontal, Palette, PanelBottom, PanelLeft, PanelRight, PanelRightClose, Paperclip, Plug, Plus, Radar, RefreshCw, Scale,
   Search, Settings, Sparkle, Terminal, Trash2, Upload, Users, UserPlus, Wrench, X
@@ -58,7 +58,8 @@ const ICONS = {
   'panel-right-close': PanelRightClose,
   'panel-bottom': PanelBottom,
   'panel-left': PanelLeft,
-  palette: Palette
+  palette: Palette,
+  template: Bookmark
 } as const
 
 export type IconName = keyof typeof ICONS

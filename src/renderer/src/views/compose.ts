@@ -2,7 +2,8 @@
 // Home and the ⌘N dialog. The dock's New button, ⌘N, the queue's + button and the palette's
 // "New task" / "Compare agents" all land here through enterCompose(). It lives in the Tasks
 // centre pane (#compose-pane); views/tasks.ts shows it whenever state.composing is true.
-import type { AdvisorPreviewResult, RoutingMode } from '../../../shared/types'
+import type { AdvisorPreviewResult, RoutingMode, TaskTemplate } from '../../../shared/types'
+import { templateProblem, templateToInput } from '../../../shared/templates'
 import { byId, element, emptyState } from '../ui/dom'
 import { status } from '../ui/components'
 import { icon } from '../ui/icons'
@@ -12,7 +13,7 @@ import { baseName, timeAgo } from '../ui/format'
 import { providerName } from '../providers-view-model'
 import { benchPreviewText, routePreview, routePreviewText, taskNeedsReview, taskStatusIndicator, taskStatusWord } from '../task-helpers'
 import { createTaskForm, type RunMode } from '../task-form'
-import { chooseProjectInteractively, currentProject, onProjectChange, projectMatches } from '../project'
+import { chooseProjectInteractively, currentProject, onProjectChange, projectMatches, setCurrentProject } from '../project'
 import { applyTaskSurface, currentView, snapshot } from '../state'
 import { openTask } from './tasks'
 import { switchView } from '../main'
@@ -55,6 +56,23 @@ export function enterCompose(mode?: RunMode): void {
   if (mode) form.setRunMode(mode)
   // After the palette's own close (which restores focus to its opener) has run.
   window.setTimeout(() => byId<HTMLTextAreaElement>('compose-prompt').focus(), 0)
+}
+
+// Fills the composer from a template without starting it. The project switches first: Start runs
+// in the current project. Anything that cannot be restored is said, never silently replaced.
+export function composeFromTemplate(template: TaskTemplate): void {
+  setCurrentProject(template.cwd)
+  enterCompose()
+  const input = templateToInput(template)
+  const filled = form.apply(input)
+  const missing = (input.benchProviderIds ?? []).filter((id) => !form.selectedBenchProviders().includes(id))
+  const problem = templateProblem(template, snapshot.settings.providers)
+  byId('compose-error').textContent = problem ? `${problem} Check the agent and model before you start.`
+    : missing.length ? `${missing.map((id) => providerName(id)).join(', ')} cannot be compared right now, so it is not ticked.` : ''
+  if (input.mode !== 'balanced' || input.preferredProviderId || input.model || input.skillIds) byId<HTMLDetailsElement>('compose-options').open = true
+  const refresh = (): void => { renderOptionsSummary(); schedulePreview() }
+  refresh()
+  void filled.then(refresh)
 }
 
 // --- Project field ---

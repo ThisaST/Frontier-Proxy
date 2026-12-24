@@ -595,12 +595,26 @@ Intentional cancellation is terminal for the current run and never enters automa
 Without an explicit change, subsequent turns stay pinned to the most recently selected provider
 even when that CLI has no resumable session id.
 
+## Task templates (`src/shared/templates.ts`)
+
+`AppSettings.templates` holds saved run shapes: name, first prompt, run mode (single /
+orchestrate / bench), policy, chosen agent, model + owning agent, compared agents, skills and cwd.
+`templateFromTask` records what the **user** chose, never what routing decided (an Automatic run
+stays Automatic), and never attachments. Only the engine's `saveTemplate` / `renameTemplate` /
+`deleteTemplate` write them — they are deliberately not in `updateSettings`' Pick list — with
+unique names (case-insensitive, ≤80) and a cap of 100. `runTemplate` goes through `createTask`,
+and refuses with `templateProblem`'s sentence when a saved agent is removed or disabled: **never
+substitute another agent**. In the renderer, `templates.ts` holds the save dialog and run helpers,
+`views/templates.ts` the Settings → General list (re-rendered only when templates or the provider
+facts change), the palette lists `Run template: <name>`, and `TaskForm.apply()` fills the composer
+for "Open in composer" without starting.
+
 ## Renderer architecture & design system
 
 The renderer is split by responsibility, not by screen alone — `src/renderer/src/`:
 
 - **`main.ts`** — bootstrap and the shell: wires the IPC snapshot listener to `render()`,
-  initializes every view module (`init*View`), the theme, the command palette and the project
+  initializes every view module (`init*View`), the theme, the command palette (which also runs task templates) and the project
   switcher, and owns `switchView()` plus the `HEADER` table (each screen's title, which of the
   header's action buttons it shows, whether the project switcher applies). Each snapshot runs the
   cross-cutting renders (`renderTasks`, `renderSettings`, `renderAdvisorStatus`,
@@ -623,7 +637,7 @@ The renderer is split by responsibility, not by screen alone — `src/renderer/s
   `fieldLabel`, plus `inspectorSection` and `dialogHandle`, per
   `docs/design-calm.md` §4.
 - **`views/*.ts`** — one file per screen or Settings tab: `tasks`, `compose` (Tasks' compose
-  state), `agents`, `review`, `settings` (the tab list, General, Appearance, Verification),
+  state), `agents`, `review`, `settings` (the tab list, General, Appearance, Verification), `templates` (General's Task templates list),
   and `routing`, `control` (Context & Tools) and `skills`, which are Settings tabs that render
   into their own panels. Each owns its render function and DOM wiring. `views/settings-parts.ts`
   holds the builders the TS-made tabs share (`settingsSection`, `settingsRow`, `settingsTable`,

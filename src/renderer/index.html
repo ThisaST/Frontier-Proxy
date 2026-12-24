@@ -408,6 +408,11 @@
                   <p class="settings-help">Injected as shared context into every new task and orchestration, so knowledge carries across tasks and continuations.</p>
                   <div class="settings-field"><label class="field-label" for="memory-input">Notes, conventions, decisions, gotchas</label><textarea class="textarea" id="memory-input" rows="8" placeholder="e.g. This repo uses pnpm. Auth is delegated to each CLI's own login. Never add API-key fields."></textarea></div>
                 </section>
+                <section class="settings-section" aria-labelledby="templates-title">
+                  <h2 class="section-title" id="templates-title" tabindex="-1">Task templates</h2>
+                  <p class="settings-help">Saved runs. Start one here or from the command palette (⌘K). Attached images, files and folders are not saved.</p>
+                  <div id="templates-list"></div>
+                </section>
                 <div class="save-bar" id="general-save-bar"><span class="save-bar-hint" data-save-hint hidden>Unsaved changes</span><span class="save-bar-actions"><button type="button" class="btn btn-ghost" data-save-discard hidden>Discard</button><button type="button" class="btn btn-primary" id="save-settings" data-save>Save</button></span></div>
               </section>
 
@@ -543,6 +548,16 @@
         <p id="pull-request-target" class="pr-target"></p>
         <p id="pull-request-error" class="form-error" role="alert"></p>
         <div class="dialog-actions"><button type="button" id="pull-request-cancel" class="btn btn-secondary">Cancel</button><button type="submit" id="pull-request-submit" class="btn btn-primary">Create pull request</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="template-dialog" class="dialog" aria-labelledby="template-dialog-title">
+      <form id="template-form" novalidate>
+        <h2 id="template-dialog-title" class="dialog-title">Save as template</h2>
+        <label class="field"><span class="field-label">Name</span><input id="template-name" class="input" maxlength="80" autocomplete="off" /></label>
+        <p id="template-summary" class="template-summary"></p>
+        <p id="template-error" class="form-error" role="alert"></p>
+        <div class="dialog-actions"><button type="button" id="template-cancel" class="btn btn-secondary">Cancel</button><button type="submit" id="template-submit" class="btn btn-primary">Save template</button></div>
       </form>
     </dialog>
 

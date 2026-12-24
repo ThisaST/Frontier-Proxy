@@ -18,6 +18,7 @@ const nav = (view) => async (page) => { await page.click(`.nav-item[data-view="$
 const SCREENS = [
   ['tasks: compose', async (page) => { await nav('tasks')(page); await page.click('#new-task-button') }, '#compose-prompt'],
   ['tasks: conversation', async (page) => { await nav('tasks')(page); await page.evaluate(() => document.querySelector('#task-list .task-row').click()) }, '#surface-thread'],
+  ['tasks: save template dialog', async (page) => { await nav('tasks')(page); await page.evaluate(() => [...document.querySelectorAll('#task-list .task-row')].find((row) => row.textContent.includes('Add refresh-token')).click()); await page.click('#surface-actions [data-action="template"]') }, '#template-dialog[open]', async (page) => { await page.click('#template-cancel') }],
   ['workspaces', nav('workspace'), '#workspace-thread'],
   ['review', async (page) => { await nav('review')(page); await page.click('#review-list .review-branch') }, '#review-files .review-file'],
   ['review: pull request dialog', async (page) => { await nav('review')(page); await page.click('#review-list .review-branch'); await page.click('#review-branch-actions [data-action="pr"]:not([disabled])') }, '#pull-request-dialog[open]', async (page) => { await page.click('#pull-request-cancel') }],

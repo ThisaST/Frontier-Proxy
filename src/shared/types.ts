@@ -661,6 +661,25 @@ export interface NotificationSettings {
   onlyWhenUnfocused: boolean
 }
 
+export type TemplateRunMode = 'single' | 'orchestrate' | 'bench'
+
+// A saved run shape (src/shared/templates.ts). Attachments are deliberately not part of it.
+export interface TaskTemplate {
+  id: string
+  name: string
+  prompt: string
+  cwd: string
+  runMode: TemplateRunMode
+  mode: RoutingMode
+  preferredProviderId?: string
+  model?: string
+  // The agent the model was picked from; model ids are CLI-specific.
+  modelProviderId?: string
+  benchProviderIds?: string[]
+  skillIds?: string[]
+  createdAt: string
+}
+
 export interface AppSettings {
   providers: ProviderConfig[]
   maxParallelTasks: number
@@ -675,6 +694,8 @@ export interface AppSettings {
   // scores exactly as it did before outcome tracking existed.
   learnFromOutcomes: boolean
   advisor: RoutingAdvisorSettings
+  // Changed only through the engine's template methods, never updateSettings.
+  templates: TaskTemplate[]
 }
 
 export interface AppSnapshot {
@@ -846,6 +867,10 @@ export interface FrontierApi {
   createTask(input: CreateTaskInput): Promise<ProxyTask>
   cancelTask(taskId: string): Promise<void>
   retryTask(taskId: string): Promise<ProxyTask>
+  saveTemplate(taskId: string, name: string): Promise<AppSnapshot>
+  renameTemplate(templateId: string, name: string): Promise<AppSnapshot>
+  deleteTemplate(templateId: string): Promise<AppSnapshot>
+  runTemplate(templateId: string): Promise<ProxyTask>
   changeTaskProvider(taskId: string, providerId: string): Promise<ProxyTask>
   continueTask(taskId: string, message: string, attachments?: ChatContextItem[]): Promise<ProxyTask>
   readTaskFile(taskId: string, path: string): Promise<TaskFileContent>

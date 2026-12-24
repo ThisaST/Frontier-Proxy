@@ -64,6 +64,13 @@ describe('persistent store', () => {
     expect((await store.load()).workspaces).toEqual([])
   })
 
+  it('loads a state file saved before task templates with none', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'frontier-store-legacy-templates-'))
+    const path = join(directory, 'state.json')
+    await writeFile(path, JSON.stringify({ settings: { maxParallelTasks: 2 }, tasks: [] }), 'utf8')
+    expect((await new JsonStore(path).load()).settings.templates).toEqual([])
+  })
+
   it('marks a workspace turn that was running at shutdown as failed on load', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'frontier-store-ws-turn-'))
     const path = join(directory, 'state.json')

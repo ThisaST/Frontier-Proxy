@@ -170,24 +170,27 @@ because it travels on its own channel.
 A reviewed branch can be pushed and opened as a pull or merge request through the user's own
 signed-in `gh` / `glab`. No forge token, no force push.
 
+### Task templates ✅
+A finished run can be saved as a template (prompt, run mode, policy, agent, model, compared
+agents, skills, directory) and started again from the palette or Settings → General, or opened
+in the composer first. A template whose agent is gone says so; nothing is substituted.
+
 ## Remaining work
 
-1. **Task templates & recipes** — save prompt + mode + agent + model + skills + cwd, run it
-   from the ⌘K palette. Nothing in the app currently remembers a run's shape.
-2. **Scheduled and git-triggered runs** — templates on a schedule, or when a branch moves.
+1. **Scheduled and git-triggered runs** — templates on a schedule, or when a branch moves.
    Honest scope: only while the app is open, no daemon.
-3. **Quota forecasting** — project the burn rate against the reported window and offer to
+2. **Quota forecasting** — project the burn rate against the reported window and offer to
    shift the queue to a local model before the cap lands, instead of only reporting it.
-4. **Context compaction before a continuation overflows** — `contextTokens/contextWindow`
+3. **Context compaction before a continuation overflows** — `contextTokens/contextWindow`
    are tracked but purely informational today.
-5. **Run isolated for ordinary tasks** — worktree isolation is currently a privilege of
+4. **Run isolated for ordinary tasks** — worktree isolation is currently a privilege of
    orchestrate/bench/workspace turns; a plain task writes straight into the cwd.
-6. **Run report export** — markdown/HTML of a task (prompt, route receipt, activity, diff,
+5. **Run report export** — markdown/HTML of a task (prompt, route receipt, activity, diff,
    cost); doubles as a PR description.
-7. **Provider stream compatibility fixtures** — validate Codex and Copilot parsing against
+6. **Provider stream compatibility fixtures** — validate Codex and Copilot parsing against
    captured events from current CLI releases; consume exact Codex context occupancy if its
    JSON stream adds it.
-8. **A real screen-reader session** (VoiceOver/NVDA) has not been done yet. The contrast check
+7. **A real screen-reader session** (VoiceOver/NVDA) has not been done yet. The contrast check
    and the axe audit run on every pull request (`pnpm check:contrast`, `pnpm check:a11y`).
 
 ## GitHub Copilot CLI — extensible surfaces worth mirroring

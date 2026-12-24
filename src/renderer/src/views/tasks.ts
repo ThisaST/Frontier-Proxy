@@ -13,6 +13,7 @@ import { baseName, formatCost, formatDuration, formatNumber, timeAgo } from '../
 import { providerName, providerSelectableForTask } from '../providers-view-model'
 import { queueGroups, taskElapsed, taskIsBusy, taskKindLabel, taskNeedsReview, taskStatusIndicator, taskTokens, verificationChip, type TaskGroupId } from '../task-helpers'
 import { snapshot, selectedTaskId, applyTaskSurface, composing, currentView } from '../state'
+import { openTemplateDialog } from '../templates'
 import { attachmentPreviewCache, composerDraft, messageContext, clearComposerDraft, renderDraftImages } from '../composer'
 import { persistControlPlaneDraft } from '../views/control'
 import { currentProject, onProjectChange, projectMatches } from '../project'
@@ -912,7 +913,12 @@ function renderSurfaceActions(task: ProxyTask): void {
       applyTaskSurface({ kind: 'select', taskId: created.id })
     } catch (error) { reportError('Could not re-run this task', error) }
   })
-  const controls: HTMLElement[] = [retry]
+  const save = element('button', 'btn btn-ghost btn-icon btn-sm') as HTMLButtonElement
+  save.type = 'button'; save.dataset.action = 'template'
+  save.title = 'Save as template'; save.setAttribute('aria-label', 'Save as template')
+  save.append(icon('template', 16))
+  save.addEventListener('click', () => openTemplateDialog(task))
+  const controls: HTMLElement[] = [retry, save]
 
   if (!task.bench) {
     const select = document.createElement('select'); select.className = 'select surface-agent-select'

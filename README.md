@@ -32,6 +32,7 @@ You still need at least one supported CLI installed and signed in — see [Provi
 - Hosts collaborative workspaces: one long-lived conversation per repository with named agent participants you address by `@handle`, answering in parallel, each writing participant on its own review branch.
 - Accepts image attachments by picker, paste, or drag-and-drop, and resolves `@` file/folder references from the task's selected working directory.
 - Provides a keyboard-first command palette for navigation, common actions, and task lookup (`⌘K` on macOS or `Ctrl+K` elsewhere).
+- Saves a run as a **task template** (prompt, run mode, agent, model, skills, project) and starts it again from the palette.
 - Shows per-provider session usage, reset information, and the latest context-window occupancy.
 - Detects quota/rate-limit/overload errors, cools that provider down, and fails over to the next eligible provider across first turns, follow-ups, and orchestrated runs.
 - Runs Codex in `workspace-write`, Claude Code in `acceptEdits`, and every process with `shell: false`.

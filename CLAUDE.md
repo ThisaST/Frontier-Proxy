@@ -655,6 +655,10 @@ full spec):
 - `scripts/check-contrast.mjs` (`pnpm check:contrast`; `tests/contrast.test.ts` runs the same
   check) computes WCAG ratios for every text token pair straight from `tokens.css`, in all six
   variants, and fails below 4.5:1 — `--fg-faint` included.
+- `scripts/check-a11y.mjs` (`pnpm check:a11y`) opens the built renderer in headless Chrome with the
+  canned bridge in `site/scripts/screenshots/demo.js` (`scripts/renderer-harness.mjs`) and fails on
+  any axe violation, on every screen, light and dark, at 1440 and 720 px. A new screen, tab or
+  dialog gets a line in its `SCREENS` table. CI runs both checks on every pull request.
 
 **Live snapshots must not clobber an unsaved form edit.** A streamed task run touches
 snapshot state continuously (see "Snapshot coalescing" below), and every view re-renders
@@ -954,6 +958,7 @@ pnpm dev                       # run in dev
 pnpm typecheck                 # tsc for node + web projects
 pnpm test                      # vitest
 pnpm check:contrast            # WCAG ratios for every text token pair, all six themes
+pnpm build && pnpm check:a11y  # axe-core over every screen of the built renderer, in local Chrome
 pnpm package                   # electron-builder --dir (unpacked)
 pnpm dist                      # full installers for the current OS
 pnpm changeset                 # add a release note + bump type for this PR

@@ -189,10 +189,8 @@ because it travels on its own channel.
 8. **Provider stream compatibility fixtures** — validate Codex and Copilot parsing against
    captured events from current CLI releases; consume exact Codex context occupancy if its
    JSON stream adds it.
-9. **Wire the UI checks into CI.** `scripts/check-contrast.mjs` exists but isn't a `pnpm`
-   script or a CI step, and the axe audit was run by hand against the built renderer with a
-   stubbed bridge. Both should run on every pull request. A real screen-reader session
-   (VoiceOver/NVDA) has also not been done yet.
+9. **A real screen-reader session** (VoiceOver/NVDA) has not been done yet. The contrast check
+   and the axe audit run on every pull request (`pnpm check:contrast`, `pnpm check:a11y`).
 
 ## GitHub Copilot CLI — extensible surfaces worth mirroring
 From `copilot --help` (v1.0.73):

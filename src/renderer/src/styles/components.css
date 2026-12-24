@@ -140,7 +140,7 @@ dialog::backdrop { background: var(--scrim); backdrop-filter: blur(4px); }
 .command-palette-item-copy { min-width: 0; display: grid; gap: 3px; }
 .command-palette-item-copy strong { font-size: var(--fs-13); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .command-palette-item-copy small { color: var(--fg-muted); font-size: var(--fs-12); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.command-palette-item-key { color: var(--fg-faint); font: var(--fs-11) var(--font-mono); }
+.command-palette-item-key { color: var(--fg-muted); font: var(--fs-11) var(--font-mono); }
 .command-palette-empty { color: var(--fg-muted); font-size: var(--fs-12); text-align: center; padding: 38px 20px; }
 .command-palette-hint { display: flex; gap: 14px; padding: 9px 16px; border-top: 1px solid var(--border); color: var(--fg-faint); font-size: var(--fs-11); }
 

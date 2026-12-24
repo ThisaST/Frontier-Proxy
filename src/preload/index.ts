@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { AdvisorPreviewInput, AdvisorPreviewResult, AdvisorTestResult, AppSettings, AppSnapshot, BranchRepo, ChatContextItem, ControlPlaneProfile, CreateTaskInput, FrontierApi, ProviderPatch, ProxyTask, SelectedImage, SkillCatalog, StreamEvent, TaskFileContent, TaskWorkspaceSnapshot, WorkspaceEntry, WorkspaceParticipant, WorkspaceStreamEvent } from '../shared/types'
+import type { AdvisorPreviewInput, AdvisorPreviewResult, AdvisorTestResult, AppSettings, AppSnapshot, BranchRepo, ChatContextItem, ControlPlaneProfile, CreateTaskInput, FrontierApi, McpServerConfig, McpTestResult, ProviderPatch, ProxyTask, SelectedImage, SkillCatalog, StreamEvent, TaskFileContent, TaskWorkspaceSnapshot, WorkspaceEntry, WorkspaceParticipant, WorkspaceStreamEvent } from '../shared/types'
 
 const api: FrontierApi = {
   getSnapshot: () => ipcRenderer.invoke('frontier:snapshot') as Promise<AppSnapshot>,
@@ -35,6 +35,8 @@ const api: FrontierApi = {
     ipcRenderer.invoke('frontier:authenticate-mcp', serverId) as Promise<AppSnapshot>,
   disconnectMcpServer: (serverId: string) =>
     ipcRenderer.invoke('frontier:disconnect-mcp', serverId) as Promise<AppSnapshot>,
+  testMcpServer: (server: McpServerConfig, cwd?: string) =>
+    ipcRenderer.invoke('frontier:test-mcp', server, cwd) as Promise<McpTestResult>,
   setAdvisorKey: (key: string) => ipcRenderer.invoke('advisor:set-key', key) as Promise<AppSnapshot>,
   clearAdvisorKey: () => ipcRenderer.invoke('advisor:clear-key') as Promise<AppSnapshot>,
   testAdvisor: () => ipcRenderer.invoke('advisor:test') as Promise<AdvisorTestResult>,

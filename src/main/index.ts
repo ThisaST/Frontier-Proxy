@@ -10,7 +10,7 @@ import { AdvisorKeyManager } from './advisor'
 import { hydrateExecutablePath } from './env'
 import { WorkspaceRuntime } from './workspace'
 import { CliParticipantRunner } from './participants'
-import type { AdvisorPreviewInput, ChatContextItem, CreateTaskInput, ProviderPatch, ProxyTask, SelectedImage, WorkspaceParticipant } from '../shared/types'
+import type { AdvisorPreviewInput, ChatContextItem, CreateTaskInput, McpServerConfig, ProviderPatch, ProxyTask, SelectedImage, WorkspaceParticipant } from '../shared/types'
 
 let engine: OrchestrationEngine
 let workspaceRuntime: WorkspaceRuntime
@@ -124,6 +124,7 @@ function registerIpc(): void {
   ipcMain.handle('frontier:list-skills', (_event, cwd: string, refresh?: boolean) => engine.listSkills(cwd, refresh))
   ipcMain.handle('frontier:authenticate-mcp', (_event, serverId: string) => engine.authenticateMcpServer(serverId))
   ipcMain.handle('frontier:disconnect-mcp', (_event, serverId: string) => engine.disconnectMcpServer(serverId))
+  ipcMain.handle('frontier:test-mcp', (_event, server: McpServerConfig, cwd?: string) => engine.testMcpServer(server, cwd, app.getVersion()))
   ipcMain.handle('advisor:set-key', (_event, key: string) => engine.setAdvisorKey(key))
   ipcMain.handle('advisor:clear-key', () => engine.clearAdvisorKey())
   ipcMain.handle('advisor:test', () => engine.testAdvisor())

@@ -147,6 +147,19 @@ export interface McpServerConfig {
   headers?: Record<string, string>
 }
 
+// The outcome of Settings → Context & Tools' per-server "Test". Secrets are already redacted.
+export interface McpTestResult {
+  serverId: string
+  ok: boolean
+  message: string
+  // The server's own words: stderr / stdout tail, or the HTTP response body.
+  detail?: string
+  serverName?: string
+  serverVersion?: string
+  toolCount?: number
+  durationMs: number
+}
+
 export type McpAuthState = 'not-authenticated' | 'authenticating' | 'authenticated' | 'manual' | 'error'
 
 // Sanitized runtime state exposed to the renderer. OAuth credentials never
@@ -830,6 +843,7 @@ export interface FrontierApi {
   listSkills(cwd: string, refresh?: boolean): Promise<SkillCatalog>
   authenticateMcpServer(serverId: string): Promise<AppSnapshot>
   disconnectMcpServer(serverId: string): Promise<AppSnapshot>
+  testMcpServer(server: McpServerConfig, cwd?: string): Promise<McpTestResult>
   setAdvisorKey(key: string): Promise<AppSnapshot>
   clearAdvisorKey(): Promise<AppSnapshot>
   testAdvisor(): Promise<AdvisorTestResult>

@@ -81,6 +81,8 @@ zero violations in both themes. The work covers:
 - GitHub Copilot MCP tool and toolset controls, including an explicit all-tools mode.
 - Browser-based OAuth for protected remote MCP servers, encrypted with the operating
   system credential store and injected only into each provider process.
+- **Test connection** per server: runs the MCP handshake on click (an unsaved row included) and
+  shows reachable with its tool count, or the server's own error with secrets redacted.
 
 ### File-change identification ✅
 - Track file-mutating tool calls (Claude `Edit`/`Write`/`MultiEdit`/`NotebookEdit`,
@@ -180,19 +182,17 @@ because it travels on its own channel.
    shift the queue to a local model before the cap lands, instead of only reporting it.
 5. **Context compaction before a continuation overflows** — `contextTokens/contextWindow`
    are tracked but purely informational today.
-6. **MCP "test connection"** — servers are configured and translated but never verified, so
-   a typo surfaces as a mysterious task failure much later.
-7. **Run isolated for ordinary tasks** — worktree isolation is currently a privilege of
+6. **Run isolated for ordinary tasks** — worktree isolation is currently a privilege of
    orchestrate/bench/workspace turns; a plain task writes straight into the cwd.
-8. **Run report export** — markdown/HTML of a task (prompt, route receipt, activity, diff,
+7. **Run report export** — markdown/HTML of a task (prompt, route receipt, activity, diff,
    cost); doubles as a PR description.
-9. **Provider stream compatibility fixtures** — validate Codex and Copilot parsing against
+8. **Provider stream compatibility fixtures** — validate Codex and Copilot parsing against
    captured events from current CLI releases; consume exact Codex context occupancy if its
    JSON stream adds it.
-10. **Wire the UI checks into CI.** `scripts/check-contrast.mjs` exists but isn't a `pnpm`
-    script or a CI step, and the axe audit was run by hand against the built renderer with a
-    stubbed bridge. Both should run on every pull request. A real screen-reader session
-    (VoiceOver/NVDA) has also not been done yet.
+9. **Wire the UI checks into CI.** `scripts/check-contrast.mjs` exists but isn't a `pnpm`
+   script or a CI step, and the axe audit was run by hand against the built renderer with a
+   stubbed bridge. Both should run on every pull request. A real screen-reader session
+   (VoiceOver/NVDA) has also not been done yet.
 
 ## GitHub Copilot CLI — extensible surfaces worth mirroring
 From `copilot --help` (v1.0.73):

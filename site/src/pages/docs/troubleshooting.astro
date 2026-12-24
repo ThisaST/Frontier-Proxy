@@ -47,6 +47,12 @@ command -v copilot</code></pre>
     does not inherit your shell's PATH the way a terminal does.
   </p>
 
+  <h2>An agent cannot use an MCP server</h2>
+  <p>
+    Press <strong>Test</strong> on the server's row in Settings → Context &amp; Tools. It runs the connection on its
+    own and shows the real error, such as a missing command, a server that exited, or an HTTP 401.
+  </p>
+
   <h2>A task failed and did not fail over</h2>
   <p>
     That is intended. Only quota, rate-limit, overload, and unavailable errors move work to another agent. A genuine

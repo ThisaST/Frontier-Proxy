@@ -145,6 +145,15 @@ claude/copilot/codex kinds). Remote servers can authenticate through browser OAu
 are encrypted with Electron `safeStorage`, remain in the main process, refresh automatically,
 and reach provider processes through environment-backed header placeholders. Copilot's
 sheet also maps GitHub MCP tool/toolset selections to the CLI's per-session flags.
+
+Each row has a **Test** button (`src/main/mcp-test.ts`, no Electron, never throws): it runs the MCP
+handshake (`initialize`, then `tools/list` for a count) over stdio, Streamable HTTP or legacy SSE
+and reports reachable, or the server's own stderr / exit code / HTTP status. It launches the real
+command **only on click**, in the current project, and kills the whole process group afterwards. It
+tests what the row holds, so an unsaved draft or a disabled server works and nothing is saved.
+`${VAR}` / `${VAR:-default}` are expanded from Frontier's environment, a stored OAuth token is
+added as for a real run, and env, header, token and secret-looking URL values are redacted from
+everything returned.
 See `PLAN.md` for the full roadmap.
 
 ## Skills manager (Settings → Skills)

@@ -1,12 +1,13 @@
 import { EventEmitter } from 'node:events'
 import { randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { classifyTask, estimateTokens } from '../shared/classify'
 import { freshDefaults } from '../shared/defaults'
 import { activeSessions, sessionWindowExpired } from '../shared/sessions'
 import { describeCandidate } from '../shared/model-profiles'
 import type {
-  ActivityEvent, AdvisorPreviewInput, AdvisorPreviewResult, AdvisorTestResult, AppSettings, AppSnapshot, BranchRepo, ChatContextItem, ContextSample, ControlPlaneProfile, ConversationTurn, CreateTaskInput, OutcomeStats, ProviderConfig, ProviderPatch, ProviderRuntime, ProxyTask, ResolvedSkill, RoutingAdvice, RoutingAdvisorSettings, SessionInfo, SkillCatalog, StreamEvent, SubTask, TaskAttempt, TaskFileContent, TaskType, TaskWorkspaceSnapshot, UsageDay, UsageSample, VerificationReport, Workspace, WorkspaceEntry, WorkspaceStreamEvent, WorkspaceView
+  ActivityEvent, AdvisorPreviewInput, AdvisorPreviewResult, AdvisorTestResult, AppSettings, AppSnapshot, BranchRepo, ChatContextItem, ContextSample, ControlPlaneProfile, ConversationTurn, CreateTaskInput, McpServerConfig, McpTestResult, OutcomeStats, ProviderConfig, ProviderPatch, ProviderRuntime, ProxyTask, ResolvedSkill, RoutingAdvice, RoutingAdvisorSettings, SessionInfo, SkillCatalog, StreamEvent, SubTask, TaskAttempt, TaskFileContent, TaskType, TaskWorkspaceSnapshot, UsageDay, UsageSample, VerificationReport, Workspace, WorkspaceEntry, WorkspaceStreamEvent, WorkspaceView
 } from '../shared/types'
 
 // Tool names that mutate files, mapped to the change action to record.
@@ -35,6 +36,7 @@ import { tierFor } from '../shared/model-profiles'
 import { branchSlug, commitWorktree, createWorktree, isGitRepo, removeWorktree } from './worktree'
 import { branchChangeStats, branchFileDiff, deleteTaskBranch, listBranchInbox, mergeTaskBranch } from './branches'
 import { verifyWorktree } from './verify'
+import { testMcpServer } from './mcp-test'
 import { JsonStore } from './store'
 import { contextPrompt, listWorkspaceEntries, loadTaskFile, loadTaskWorkspace, validateChatContext } from './taskfiles'
 import type { McpAuthManager } from './mcp-auth'
@@ -661,6 +663,19 @@ export class OrchestrationEngine extends EventEmitter {
     await this.mcpAuth.disconnect(serverId)
     this.emitSnapshot()
     return this.snapshot()
+  }
+
+  // Takes the server as the UI has it, so an unsaved row can be tested; nothing is saved. The stored
+  // OAuth token is added exactly as for a real run (only for the URL it was issued to), and the
+  // module redacts it from whatever the server says back.
+  async testMcpServer(server: McpServerConfig, cwd?: string, version?: string): Promise<McpTestResult> {
+    const profile = { ...this.settings.controlPlane, mcpServers: [server] }
+    const [authed] = (this.mcpAuth ? await this.mcpAuth.profileWithAuth(profile) : profile).mcpServers
+    const directory = cwd && await stat(cwd).then((info) => info.isDirectory(), () => false) ? cwd : homedir()
+    const result = await testMcpServer(authed, { cwd: directory, version })
+    // A token refresh on the way may have changed the server's auth status.
+    this.emitSnapshot()
+    return result
   }
 
   // The exact flags this provider would be launched with, for the UI preview.

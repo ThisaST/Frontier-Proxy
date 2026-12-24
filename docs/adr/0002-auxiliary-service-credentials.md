@@ -45,3 +45,9 @@ Narrow the rule instead of dropping it.
   rule.
 - Reviewers check new credential code against the list in point 3.
 - A future request for "just add an OpenAI key" is still out of scope under point 1.
+
+## Note (2026-12-24)
+
+Pull requests from Review shipped by delegating to the user's own signed-in `gh` / `glab`
+CLI. No forge credential exists: Frontier stores, reads and asks for none. The forge entry
+above applies only if a direct forge API is ever added.

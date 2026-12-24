@@ -1,12 +1,14 @@
 import { EventEmitter } from 'node:events'
 import { randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { classifyTask, estimateTokens } from '../shared/classify'
 import { freshDefaults } from '../shared/defaults'
+import { MAX_TEMPLATES, MAX_TEMPLATE_NAME, templateFromTask, templateProblem, templateToInput } from '../shared/templates'
 import { activeSessions, sessionWindowExpired } from '../shared/sessions'
 import { describeCandidate } from '../shared/model-profiles'
 import type {
-  ActivityEvent, AdvisorPreviewInput, AdvisorPreviewResult, AdvisorTestResult, AppSettings, AppSnapshot, BranchRepo, ChatContextItem, ContextSample, ControlPlaneProfile, ConversationTurn, CreateTaskInput, OutcomeStats, ProviderConfig, ProviderPatch, ProviderRuntime, ProxyTask, ResolvedSkill, RoutingAdvice, RoutingAdvisorSettings, SessionInfo, SkillCatalog, StreamEvent, SubTask, TaskAttempt, TaskFileContent, TaskType, TaskWorkspaceSnapshot, UsageDay, UsageSample, VerificationReport, Workspace, WorkspaceEntry, WorkspaceStreamEvent, WorkspaceView
+  ActivityEvent, AdvisorPreviewInput, AdvisorPreviewResult, AdvisorTestResult, AppSettings, AppSnapshot, BranchRepo, ChatContextItem, ContextSample, ControlPlaneProfile, ConversationTurn, CreateTaskInput, ForgeStatus, McpServerConfig, McpTestResult, OutcomeStats, ProviderConfig, ProviderPatch, ProviderRuntime, ProxyTask, TaskTemplate, PullRequestInput, ResolvedSkill, RoutingAdvice, RoutingAdvisorSettings, SessionInfo, SkillCatalog, StreamEvent, SubTask, TaskAttempt, TaskFileContent, TaskType, TaskWorkspaceSnapshot, UsageDay, UsageSample, VerificationReport, Workspace, WorkspaceEntry, WorkspaceStreamEvent, WorkspaceView
 } from '../shared/types'
 
 // Tool names that mutate files, mapped to the change action to record.
@@ -35,6 +37,8 @@ import { tierFor } from '../shared/model-profiles'
 import { branchSlug, commitWorktree, createWorktree, isGitRepo, removeWorktree } from './worktree'
 import { branchChangeStats, branchFileDiff, deleteTaskBranch, listBranchInbox, mergeTaskBranch } from './branches'
 import { verifyWorktree } from './verify'
+import { forgeStatus, openPullRequest, pullRequestPageUrl, pushTaskBranch } from './forge'
+import { testMcpServer } from './mcp-test'
 import { JsonStore } from './store'
 import { contextPrompt, listWorkspaceEntries, loadTaskFile, loadTaskWorkspace, validateChatContext } from './taskfiles'
 import type { McpAuthManager } from './mcp-auth'
@@ -131,6 +135,7 @@ export class OrchestrationEngine extends EventEmitter {
     this.settings.notifications ??= freshDefaults().notifications
     this.settings.learnFromOutcomes ??= true
     this.settings.advisor ??= freshDefaults().advisor
+    this.settings.templates ??= []
     this.tasks = state.tasks
     this.workspaces = state.workspaces ?? []
     await this.mcpAuth?.initialize()
@@ -351,6 +356,53 @@ export class OrchestrationEngine extends EventEmitter {
     this.controllers.get(taskId)?.abort()
   }
 
+  // --- Task templates. The only writers of settings.templates. ---
+
+  async saveTemplate(taskId: string, name: string): Promise<AppSnapshot> {
+    const task = this.findTask(taskId)
+    const trimmed = this.templateName(name)
+    if (this.settings.templates.length >= MAX_TEMPLATES) throw new Error(`You can keep up to ${MAX_TEMPLATES} templates. Delete one before saving another.`)
+    this.settings.templates = [...this.settings.templates, templateFromTask(task, trimmed, randomUUID(), new Date().toISOString())]
+    await this.persistAndEmit()
+    return this.snapshot()
+  }
+
+  async renameTemplate(templateId: string, name: string): Promise<AppSnapshot> {
+    const template = this.findTemplate(templateId)
+    template.name = this.templateName(name, templateId)
+    await this.persistAndEmit()
+    return this.snapshot()
+  }
+
+  async deleteTemplate(templateId: string): Promise<AppSnapshot> {
+    this.findTemplate(templateId)
+    this.settings.templates = this.settings.templates.filter((item) => item.id !== templateId)
+    await this.persistAndEmit()
+    return this.snapshot()
+  }
+
+  // Goes through createTask, so validation, advice and queueing match a composer run.
+  async runTemplate(templateId: string): Promise<ProxyTask> {
+    const template = this.findTemplate(templateId)
+    const problem = templateProblem(template, this.settings.providers)
+    if (problem) throw new Error(problem)
+    return await this.createTask(templateToInput(template))
+  }
+
+  private findTemplate(templateId: string): TaskTemplate {
+    const template = this.settings.templates.find((item) => item.id === templateId)
+    if (!template) throw new Error('That template no longer exists.')
+    return template
+  }
+
+  private templateName(name: string, ownId?: string): string {
+    const trimmed = name.trim()
+    if (!trimmed) throw new Error('Give the template a name.')
+    if (trimmed.length > MAX_TEMPLATE_NAME) throw new Error(`Template names can be at most ${MAX_TEMPLATE_NAME} characters.`)
+    if (this.settings.templates.some((item) => item.id !== ownId && item.name.toLowerCase() === trimmed.toLowerCase())) throw new Error(`A template named “${trimmed}” already exists. Choose another name.`)
+    return trimmed
+  }
+
   async retryTask(taskId: string): Promise<ProxyTask> {
     const original = this.findTask(taskId)
     return await this.createTask({
@@ -430,9 +482,43 @@ export class OrchestrationEngine extends EventEmitter {
   async listBranchInbox(): Promise<BranchRepo[]> {
     const records = this.branchRecords()
     return await listBranchInbox(
-      [...this.tasks.map((task) => task.cwd), ...this.workspaces.map((workspace) => workspace.cwd)],
+      this.reviewCwds(),
       (cwd, branch) => records.get(branchKey(cwd, branch))?.verification
     )
+  }
+
+  private reviewCwds(): string[] {
+    return [...this.tasks.map((task) => task.cwd), ...this.workspaces.map((workspace) => workspace.cwd)]
+  }
+
+  // Anything that reaches a remote is limited to the repositories the inbox itself lists.
+  private assertReviewRepo(cwd: string): void {
+    if (!this.reviewCwds().includes(cwd)) throw new Error('This folder is not one of the repositories under review.')
+  }
+
+  async forgeStatus(cwd: string): Promise<ForgeStatus> {
+    this.assertReviewRepo(cwd)
+    return await forgeStatus(cwd)
+  }
+
+  // Pushing and opening a pull request are not verdicts on the agent: no outcome is recorded.
+  async pushBranch(cwd: string, branch: string): Promise<BranchRepo[]> {
+    this.assertReviewRepo(cwd)
+    const status = await forgeStatus(cwd)
+    if (!status.canPush || !status.remote) throw new Error(status.reason ?? 'This repository has no remote to push to.')
+    await pushTaskBranch(cwd, branch, status.remote)
+    return await this.listBranchInbox()
+  }
+
+  async openPullRequest(cwd: string, branch: string, input: PullRequestInput): Promise<BranchRepo[]> {
+    this.assertReviewRepo(cwd)
+    await openPullRequest(cwd, branch, input)
+    return await this.listBranchInbox()
+  }
+
+  async pullRequestPage(cwd: string, branch: string): Promise<string> {
+    this.assertReviewRepo(cwd)
+    return await pullRequestPageUrl(cwd, branch)
   }
 
   async readBranchFile(cwd: string, branch: string, path: string): Promise<string> {
@@ -449,10 +535,11 @@ export class OrchestrationEngine extends EventEmitter {
   }
 
   async deleteBranch(cwd: string, branch: string): Promise<BranchRepo[]> {
-    // A branch already merged is being tidied up, not rejected.
-    const merged = (await this.listBranchInbox()).find((repo) => repo.cwd === cwd)?.branches.find((item) => item.branch === branch)?.merged
+    // A branch already merged is being tidied up, not rejected; one with a pull request has its
+    // fate decided on the forge, so deleting the local copy says nothing about it either.
+    const found = (await this.listBranchInbox()).find((repo) => repo.cwd === cwd)?.branches.find((item) => item.branch === branch)
     await deleteTaskBranch(cwd, branch)
-    if (!merged) await this.recordBranchVerdict(cwd, branch, 'discarded')
+    if (!found?.merged && !found?.pullRequestUrl) await this.recordBranchVerdict(cwd, branch, 'discarded')
     return await this.listBranchInbox()
   }
 
@@ -661,6 +748,19 @@ export class OrchestrationEngine extends EventEmitter {
     await this.mcpAuth.disconnect(serverId)
     this.emitSnapshot()
     return this.snapshot()
+  }
+
+  // Takes the server as the UI has it, so an unsaved row can be tested; nothing is saved. The stored
+  // OAuth token is added exactly as for a real run (only for the URL it was issued to), and the
+  // module redacts it from whatever the server says back.
+  async testMcpServer(server: McpServerConfig, cwd?: string, version?: string): Promise<McpTestResult> {
+    const profile = { ...this.settings.controlPlane, mcpServers: [server] }
+    const [authed] = (this.mcpAuth ? await this.mcpAuth.profileWithAuth(profile) : profile).mcpServers
+    const directory = cwd && await stat(cwd).then((info) => info.isDirectory(), () => false) ? cwd : homedir()
+    const result = await testMcpServer(authed, { cwd: directory, version })
+    // A token refresh on the way may have changed the server's auth status.
+    this.emitSnapshot()
+    return result
   }
 
   // The exact flags this provider would be launched with, for the UI preview.
@@ -1193,7 +1293,7 @@ export class OrchestrationEngine extends EventEmitter {
         ? `${(lane.usageInputTokens ?? 0).toLocaleString()} in / ${(lane.usageOutputTokens ?? 0).toLocaleString()} out`
         : 'not reported'
       const diff = lane.filesTouched ? `${lane.filesTouched} file${lane.filesTouched === 1 ? '' : 's'} +${lane.additions ?? 0}/−${lane.deletions ?? 0}` : 'no file changes'
-      return `| **${lane.title}**${lane.model ? `<br>${lane.model}` : ''} | ${lane.status} | ${benchChecks(lane)} | ${diff} | ${elapsed} | ${tokens} | ${lane.branch && lane.committed ? `\`${lane.branch}\`` : '—'} |`
+      return `| **${lane.title}**${lane.model ? ` · ${lane.model}` : ''} | ${lane.status} | ${benchChecks(lane)} | ${diff} | ${elapsed} | ${tokens} | ${lane.branch && lane.committed ? `\`${lane.branch}\`` : '—'} |`
     })
     const errors = lanes.filter((lane) => lane.error).map((lane) => `- **${lane.title}** — ${lane.error}`)
     return [
@@ -1559,7 +1659,7 @@ export class OrchestrationEngine extends EventEmitter {
       const directory = await stat(cwd)
       if (!directory.isDirectory()) throw new Error('not a directory')
     } catch {
-      throw new Error('The working directory does not exist or cannot be accessed.')
+      throw new Error(`The working directory does not exist or cannot be accessed: ${cwd}`)
     }
   }
 

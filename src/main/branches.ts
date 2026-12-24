@@ -20,8 +20,36 @@ export function isTaskBranch(branch: string): boolean {
   return branch.startsWith(BRANCH_PREFIX) && !branch.includes('..') && !branch.includes(' ')
 }
 
-function assertTaskBranch(branch: string): void {
+export function assertTaskBranch(branch: string): void {
   if (!isTaskBranch(branch)) throw new Error('Only Frontier task branches can be modified from here.')
+}
+
+// Where forge.ts keeps a branch's pull request: in the branch's own config section, which git
+// removes together with the branch.
+export const PULL_REQUEST_KEY = 'frontier-pull-request'
+
+export function validPullRequestUrl(value: string): string | undefined {
+  try {
+    const url = new URL(value.trim())
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : undefined
+  } catch { return undefined }
+}
+
+async function pullRequestUrls(cwd: string): Promise<Map<string, string>> {
+  const urls = new Map<string, string>()
+  const listed = await gitOrEmpty(cwd, ['config', '-z', '--get-regexp', `^branch\\.${BRANCH_PREFIX}.*\\.${PULL_REQUEST_KEY}$`])
+  for (const record of listed.split('\0')) {
+    const [key, value = ''] = record.split('\n')
+    const url = validPullRequestUrl(value)
+    if (url) urls.set(key.slice('branch.'.length, -(PULL_REQUEST_KEY.length + 1)), url)
+  }
+  return urls
+}
+
+// The upstream counts only when it is this branch's own remote copy, not (say) a base it tracks.
+function pushState(branch: string, upstream: string, track: string): TaskBranch['pushed'] {
+  if (!upstream.startsWith('refs/remotes/') || !upstream.endsWith(`/${branch}`) || track.includes('gone')) return undefined
+  return track.includes('ahead') ? 'behind' : 'current'
 }
 
 async function git(cwd: string, args: string[]): Promise<string> {
@@ -79,20 +107,21 @@ export async function listRepoBranches(cwd: string, verificationFor?: Verificati
   const inside = (await gitOrEmpty(cwd, ['rev-parse', '--is-inside-work-tree'])).trim()
   if (inside !== 'true') return undefined
 
-  const listed = await gitOrEmpty(cwd, ['for-each-ref', '--format=%(refname:short)%09%(committerdate:iso-strict)%09%(contents:subject)', `refs/heads/${BRANCH_PREFIX}`])
+  const listed = await gitOrEmpty(cwd, ['for-each-ref', '--format=%(refname:short)%09%(committerdate:iso-strict)%09%(upstream)%09%(upstream:track)%09%(contents:subject)', `refs/heads/${BRANCH_PREFIX}`])
   const rows = listed.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
   if (!rows.length) return undefined
 
-  const [currentBranch, status, mergedList] = await Promise.all([
+  const [currentBranch, status, mergedList, pullRequests] = await Promise.all([
     gitOrEmpty(cwd, ['rev-parse', '--abbrev-ref', 'HEAD']),
     gitOrEmpty(cwd, ['status', '--porcelain']),
-    gitOrEmpty(cwd, ['branch', '--merged', 'HEAD', '--list', `${BRANCH_PREFIX}*`])
+    gitOrEmpty(cwd, ['branch', '--merged', 'HEAD', '--list', `${BRANCH_PREFIX}*`]),
+    pullRequestUrls(cwd)
   ])
   const merged = new Set(mergedList.split(/\r?\n/).map((line) => line.replace(/^[*+]?\s*/, '').trim()).filter(Boolean))
 
   const branches: TaskBranch[] = []
   for (const row of rows) {
-    const [branch, committedAt, ...rest] = row.split('\t')
+    const [branch, committedAt, upstream = '', track = '', ...rest] = row.split('\t')
     if (!isTaskBranch(branch)) continue
     const ahead = Number((await gitOrEmpty(cwd, ['rev-list', '--count', `HEAD..${branch}`])).trim()) || 0
     branches.push({
@@ -104,7 +133,9 @@ export async function listRepoBranches(cwd: string, verificationFor?: Verificati
       ahead,
       merged: merged.has(branch),
       files: await branchFiles(cwd, branch),
-      verification: verificationFor?.(cwd, branch)
+      verification: verificationFor?.(cwd, branch),
+      pushed: pushState(branch, upstream, track),
+      pullRequestUrl: pullRequests.get(branch)
     })
   }
   branches.sort((left, right) => right.committedAt.localeCompare(left.committedAt))

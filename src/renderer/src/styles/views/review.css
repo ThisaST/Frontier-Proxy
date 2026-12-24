@@ -26,8 +26,18 @@
 .review-detail-heading { flex: 1 1 200px; min-width: 0; }
 .review-detail-heading .screen-title { overflow-wrap: anywhere; letter-spacing: var(--tracking-label); text-transform: var(--label-transform); }
 .review-detail-subtitle { margin: var(--s-1) 0 0; color: var(--fg-muted); font-family: var(--font-mono); font-size: var(--fs-12); overflow-wrap: anywhere; }
-.review-branch-actions { flex: 0 0 auto; }
-.review-actions { display: flex; align-items: center; gap: var(--s-2); }
+.review-branch-actions { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.review-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); }
+.review-forge-note { max-width: 52ch; margin: var(--s-2) 0 0 auto; color: var(--fg-muted); font-size: var(--fs-12); line-height: var(--lh-body); text-align: right; overflow-wrap: anywhere; }
+
+/* The pull request dialog. */
+#pull-request-form { display: grid; gap: var(--s-3); padding: var(--s-5); }
+#pull-request-form .dialog-title { margin: 0; padding: 0; }
+#pull-request-body { resize: vertical; max-height: 40vh; font-family: var(--font-mono); font-size: var(--fs-12); }
+.pr-draft { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); font-size: var(--fs-13); }
+.pr-target { margin: 0; color: var(--fg-muted); font-size: var(--fs-12); line-height: var(--lh-body); overflow-wrap: anywhere; }
+#pull-request-form .form-error { min-height: 0; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 30vh; overflow-y: auto; }
+#pull-request-form .form-error:empty { display: none; }
 
 /* Checks: dot, name, command, duration. */
 .review-checks { flex: none; max-height: 40%; overflow-y: auto; padding: var(--s-3) var(--s-4); border-bottom: 1px solid var(--border); }
@@ -70,6 +80,8 @@ details[open] > summary.review-check-row .review-check-name::after { transform: 
 /* One column once the two-column floor (list, detail, gap) no longer fits: the list on top, and the
    whole layout scrolls so the checks, files and diff keep their natural heights. */
 @media (max-width: 900px) {
+  .review-actions { justify-content: flex-start; }
+  .review-forge-note { margin-left: 0; text-align: left; }
   .review-layout { display: flex; flex-direction: column; overflow-y: auto; }
   .review-list-pane { flex: none; max-height: 34vh; }
   .review-detail-pane { flex: none; overflow: visible; }

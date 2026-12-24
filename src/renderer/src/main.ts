@@ -22,6 +22,7 @@ import { renderSettings, initSettingsView, showSettingsTab, currentSettingsTab }
 import { initCommandPalette, openCommandPalette } from './command-palette'
 import { initComposerInputs } from './composer'
 import { initProjectSwitcher } from './project'
+import { initTemplateDialog } from './templates'
 
 // --- Shell: the header row (ui-plan §6.2) ---
 
@@ -124,6 +125,7 @@ initAgentsView()
 initOfficeView()
 initSkillsView()
 initCommandPalette()
+initTemplateDialog()
 initComposerInputs()
 initControlView()
 initRoutingView()

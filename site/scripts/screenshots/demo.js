@@ -43,7 +43,12 @@ const tasks = [
   { id: 't6', prompt: 'Upgrade the ORM to v6', cwd: CWD, mode: 'balanced', type: 'coding', status: 'failed', providerId: 'codex', selectedProviderId: 'codex', createdAt: iso(420), output: '', error: 'Plan usage limit reached; failed over to Claude Code, which was busy.', attempts: [], estimatedInputTokens: 200, estimatedOutputTokens: 0, turns: [{ id: 'u6', role: 'user', content: 'Upgrade the ORM to v6', at: iso(420) }] }
 ]
 const settings = { maxParallelTasks: 2, quotaCooldownMinutes: 20, memory: '', skills: { disabledIds: [] }, verification: { enabled: true, commands: [], timeoutSeconds: 300 }, notifications: { enabled: true, onlyWhenUnfocused: true }, learnFromOutcomes: true,
-  controlPlane: { systemPrompt: '', addDirs: [], allowedTools: [], disallowedTools: [], mcpServers: [], strictMcp: false }, providers, advisor: { mode: 'active', model: 'jev-latest', minConfidence: 0.5, shareRepoFacts: true, previewWhileTyping: false } }
+  controlPlane: { systemPrompt: '', addDirs: [], allowedTools: [], disallowedTools: [], mcpServers: [], strictMcp: false }, providers,
+  templates: [
+    { id: 'tpl1', name: 'Review the latest changes', prompt: 'Review the uncommitted changes for bugs and missing tests', cwd: CWD, runMode: 'single', mode: 'balanced', preferredProviderId: 'copilot', createdAt: iso(2000) },
+    { id: 'tpl2', name: 'Compare a bug fix', prompt: 'Fix the failing CSV import test', cwd: CWD, runMode: 'bench', mode: 'balanced', benchProviderIds: ['claude', 'codex'], createdAt: iso(1800) }
+  ],
+  advisor: { mode: 'active', model: 'jev-latest', minConfidence: 0.5, shareRepoFacts: true, previewWhileTyping: false } }
 // One workspace: a human and two agents, each reply already finished except one that is still working.
 const person = (id, handle, name, role, providerId, capabilities, model) => ({ id, handle, name, kind: providerId ? 'agent' : 'human', role, providerId, model, capabilities, enabled: true, available: true })
 const wsMsg = (id, seq, m, participantId, text, addressed = []) => ({ id, seq, author: 'human', participantId, text, createdAt: iso(m), addressed })
@@ -78,6 +83,7 @@ const branches = [
 ]
 window.__results = {
   listBranchInbox: () => [{ cwd: CWD, name: 'todo-api', currentBranch: 'main', dirty: false, branches }],
+  forgeStatus: () => ({ cwd: CWD, remote: 'origin', host: 'github.com', repo: 'demo/todo-api', kind: 'github', cli: 'gh', ready: true, canPush: true, baseBranch: 'main' }),
   listSkills: () => ({ skills: [], roots: [] }), listWorkspaceEntries: () => [],
   previewControlPlane: () => ({ args: [], promptPrefix: '' }),
   getTaskWorkspace: () => ({ entries: [{ kind: 'folder', name: 'src', path: 'src' }, { kind: 'folder', name: 'auth', path: 'src/auth' }, { kind: 'file', name: 'tokens.ts', path: 'src/auth/tokens.ts' }, { kind: 'folder', name: 'tests', path: 'tests' }, { kind: 'file', name: 'rotation.test.ts', path: 'tests/auth/rotation.test.ts' }], changes: tasks[0].filesChanged }),

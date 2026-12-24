@@ -1,11 +1,15 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { AdvisorPreviewInput, AdvisorPreviewResult, AdvisorTestResult, AppSettings, AppSnapshot, BranchRepo, ChatContextItem, ControlPlaneProfile, CreateTaskInput, FrontierApi, ProviderPatch, ProxyTask, SelectedImage, SkillCatalog, StreamEvent, TaskFileContent, TaskWorkspaceSnapshot, WorkspaceEntry, WorkspaceParticipant, WorkspaceStreamEvent } from '../shared/types'
+import type { AdvisorPreviewInput, AdvisorPreviewResult, AdvisorTestResult, AppSettings, AppSnapshot, BranchRepo, ChatContextItem, ControlPlaneProfile, CreateTaskInput, ForgeStatus, FrontierApi, McpServerConfig, McpTestResult, ProviderPatch, ProxyTask, PullRequestInput, SelectedImage, SkillCatalog, StreamEvent, TaskFileContent, TaskWorkspaceSnapshot, WorkspaceEntry, WorkspaceParticipant, WorkspaceStreamEvent } from '../shared/types'
 
 const api: FrontierApi = {
   getSnapshot: () => ipcRenderer.invoke('frontier:snapshot') as Promise<AppSnapshot>,
   createTask: (input: CreateTaskInput) => ipcRenderer.invoke('frontier:create-task', input) as Promise<ProxyTask>,
   cancelTask: (taskId: string) => ipcRenderer.invoke('frontier:cancel-task', taskId) as Promise<void>,
   retryTask: (taskId: string) => ipcRenderer.invoke('frontier:retry-task', taskId) as Promise<ProxyTask>,
+  saveTemplate: (taskId: string, name: string) => ipcRenderer.invoke('frontier:save-template', taskId, name) as Promise<AppSnapshot>,
+  renameTemplate: (templateId: string, name: string) => ipcRenderer.invoke('frontier:rename-template', templateId, name) as Promise<AppSnapshot>,
+  deleteTemplate: (templateId: string) => ipcRenderer.invoke('frontier:delete-template', templateId) as Promise<AppSnapshot>,
+  runTemplate: (templateId: string) => ipcRenderer.invoke('frontier:run-template', templateId) as Promise<ProxyTask>,
   changeTaskProvider: (taskId: string, providerId: string) => ipcRenderer.invoke('frontier:change-task-provider', taskId, providerId) as Promise<ProxyTask>,
   continueTask: (taskId: string, message: string, attachments?: ChatContextItem[]) => ipcRenderer.invoke('frontier:continue-task', taskId, message, attachments) as Promise<ProxyTask>,
   readTaskFile: (taskId: string, path: string) => ipcRenderer.invoke('frontier:read-task-file', taskId, path) as Promise<TaskFileContent>,
@@ -18,6 +22,10 @@ const api: FrontierApi = {
   readBranchFile: (cwd: string, branch: string, path: string) => ipcRenderer.invoke('frontier:branch-file', cwd, branch, path) as Promise<string>,
   mergeBranch: (cwd: string, branch: string) => ipcRenderer.invoke('frontier:merge-branch', cwd, branch) as Promise<BranchRepo[]>,
   deleteBranch: (cwd: string, branch: string) => ipcRenderer.invoke('frontier:delete-branch', cwd, branch) as Promise<BranchRepo[]>,
+  forgeStatus: (cwd: string) => ipcRenderer.invoke('frontier:forge-status', cwd) as Promise<ForgeStatus>,
+  pushBranch: (cwd: string, branch: string) => ipcRenderer.invoke('frontier:push-branch', cwd, branch) as Promise<BranchRepo[]>,
+  openPullRequest: (cwd: string, branch: string, input: PullRequestInput) => ipcRenderer.invoke('frontier:open-pull-request', cwd, branch, input) as Promise<BranchRepo[]>,
+  openPullRequestPage: (cwd: string, branch: string) => ipcRenderer.invoke('frontier:open-pull-request-page', cwd, branch) as Promise<void>,
   clearFinishedTasks: () => ipcRenderer.invoke('frontier:clear-finished') as Promise<void>,
   checkProviders: () => ipcRenderer.invoke('frontier:check-providers') as Promise<AppSnapshot>,
   updateProvider: (patch: ProviderPatch) => ipcRenderer.invoke('frontier:update-provider', patch) as Promise<AppSnapshot>,
@@ -35,6 +43,8 @@ const api: FrontierApi = {
     ipcRenderer.invoke('frontier:authenticate-mcp', serverId) as Promise<AppSnapshot>,
   disconnectMcpServer: (serverId: string) =>
     ipcRenderer.invoke('frontier:disconnect-mcp', serverId) as Promise<AppSnapshot>,
+  testMcpServer: (server: McpServerConfig, cwd?: string) =>
+    ipcRenderer.invoke('frontier:test-mcp', server, cwd) as Promise<McpTestResult>,
   setAdvisorKey: (key: string) => ipcRenderer.invoke('advisor:set-key', key) as Promise<AppSnapshot>,
   clearAdvisorKey: () => ipcRenderer.invoke('advisor:clear-key') as Promise<AppSnapshot>,
   testAdvisor: () => ipcRenderer.invoke('advisor:test') as Promise<AdvisorTestResult>,

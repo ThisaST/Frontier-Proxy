@@ -47,6 +47,18 @@ jobs:
       - name: Run tests
         run: pnpm test
 
+      # tests/contrast.test.ts covers the same table; as its own step a regression is named in the
+      # checks list, with every failing token pair and its ratio in the log.
+      - name: Check colour contrast
+        run: pnpm check:contrast
+
+      - name: Build
+        run: pnpm build
+
+      # Audits the built renderer in the runner's own Chrome; nothing is downloaded.
+      - name: Check accessibility (axe)
+        run: pnpm check:a11y
+
   site:
     name: Build site
     runs-on: ubuntu-latest

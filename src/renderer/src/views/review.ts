@@ -1,9 +1,10 @@
 // Review — the branch inbox: checks, files and diff, merge and delete, for branches left behind by
 // split & delegate, bench, and workspace runs. The check results are information for the person
 // deciding; merging is never blocked on them (CLAUDE.md, Verification lane).
-import type { BranchRepo, TaskBranch } from '../../../shared/types'
+import type { BranchRepo, ForgeStatus, TaskBranch } from '../../../shared/types'
+import { pullRequestDraft } from '../../../shared/pull-request'
+import { restoreFocusOnClose, sectionTitle, status, tag } from '../ui/components'
 import { byId, element } from '../ui/dom'
-import { sectionTitle, status, tag } from '../ui/components'
 import { icon } from '../ui/icons'
 import { confirmAction, errorMessage, reportError, showToast } from '../ui/feedback'
 import { baseName, formatDuration, timeAgo } from '../ui/format'
@@ -18,6 +19,14 @@ export let reviewFilePath: string | undefined
 let reviewDiffRequest = 0
 // cwd, branch and file of the diff on screen, so an unrelated re-render does not refetch and flash it.
 let renderedDiffKey: string | undefined
+
+// Forge status per repo: kept on screen while it is refetched, so a reload never flickers the buttons.
+const forge = new Map<string, ForgeStatus>()
+const forgeFresh = new Set<string>()
+// `cwd\nbranch` of pushes in flight, so a re-render keeps the button busy.
+const pushing = new Set<string>()
+// What the action row was last built from; an unchanged row is left alone, keeping focus.
+let renderedActions = ''
 
 // Listeners run after every inbox load (the Office view shows the pending count).
 const reviewListeners: Array<() => void> = []
@@ -35,6 +44,7 @@ export async function loadReview(showToastOnError = false): Promise<void> {
       reviewFilePath = undefined
     }
     renderedDiffKey = undefined
+    forgeFresh.clear()
     renderReview()
     renderReviewBadge()
   } catch (error) {
@@ -177,13 +187,59 @@ function renderList(): void {
   list.replaceChildren(...nodes)
 }
 
-function branchActions(branch: TaskBranch, repo: BranchRepo | undefined): HTMLElement {
+// Asked once per repo and inbox load, and never awaited by a render.
+function requestForge(cwd: string): void {
+  if (forgeFresh.has(cwd)) return
+  forgeFresh.add(cwd)
+  void window.frontier.forgeStatus(cwd)
+    .catch((error): ForgeStatus => ({ cwd, ready: false, canPush: false, reason: errorMessage(error) }))
+    .then((next) => { forge.set(cwd, next); renderReview() })
+}
+
+function requestNoun(info: ForgeStatus | undefined): string { return info?.kind === 'gitlab' ? 'merge request' : 'pull request' }
+
+function actionButton(className: string, action: string, name: Parameters<typeof icon>[0], label: string): HTMLButtonElement {
+  const button = element('button', `btn ${className}`) as HTMLButtonElement
+  button.type = 'button'
+  button.dataset.action = action
+  button.append(icon(name, 16), label)
+  return button
+}
+
+function useInbox(repos: BranchRepo[]): void {
+  reviewRepos = repos
+  renderReview()
+  renderReviewBadge()
+}
+
+async function pushBranch(branch: TaskBranch, info: ForgeStatus): Promise<void> {
+  const where = info.host && info.repo ? ` (${info.host}/${info.repo})` : ''
+  const confirmed = await confirmAction('Push this branch?', `${branch.branch} will be pushed to the remote "${info.remote}"${where}. Its commits leave this machine, and their messages can quote the start of your prompt.`, 'Push')
+  const key = `${branch.cwd}\n${branch.branch}`
+  if (!confirmed || pushing.has(key)) return
+  pushing.add(key); renderReview()
+  try {
+    const repos = await window.frontier.pushBranch(branch.cwd, branch.branch)
+    pushing.delete(key); useInbox(repos); showToast(`Pushed ${branch.branch}`)
+  } catch (error) { pushing.delete(key); renderReview(); reportError('Push failed', error) }
+}
+
+function viewButton(branch: TaskBranch, info: ForgeStatus | undefined): HTMLButtonElement {
+  const view = actionButton('btn-secondary', 'pr', 'pull-request', `View ${requestNoun(info)}`)
+  view.addEventListener('click', () => { window.frontier.openPullRequestPage(branch.cwd, branch.branch).catch((error) => reportError(`Could not open the ${requestNoun(info)}`, error)) })
+  return view
+}
+
+function branchActions(branch: TaskBranch, repo: BranchRepo | undefined, info: ForgeStatus | undefined): HTMLElement {
+  const wrap = element('div')
   const controls = element('div', 'review-actions')
-  const remove = element('button', 'btn btn-danger') as HTMLButtonElement
-  remove.type = 'button'
-  remove.append(icon('trash', 16), 'Delete branch')
+  wrap.append(controls)
+  const busy = pushing.has(`${branch.cwd}\n${branch.branch}`)
+  const remove = actionButton('btn-danger', 'delete', 'trash', 'Delete branch')
+  remove.disabled = busy
   remove.addEventListener('click', async () => {
-    const confirmed = await confirmAction('Delete this branch?', `${branch.branch} and its commits will be deleted from ${branch.cwd}. This cannot be undone.`, 'Delete')
+    const kept = branch.pushed || branch.pullRequestUrl ? ' The copy already pushed to the remote is not touched.' : ''
+    const confirmed = await confirmAction('Delete this branch?', `${branch.branch} and its commits will be deleted from ${branch.cwd}. This cannot be undone.${kept}`, 'Delete')
     if (!confirmed) return
     try {
       reviewRepos = await window.frontier.deleteBranch(branch.cwd, branch.branch)
@@ -192,11 +248,30 @@ function branchActions(branch: TaskBranch, repo: BranchRepo | undefined): HTMLEl
     } catch (error) { reportError('Could not delete branch', error) }
   })
   controls.append(remove)
-  if (branch.merged) { controls.append(tag('already merged')); return controls }
-  const merge = element('button', 'btn btn-primary') as HTMLButtonElement
-  merge.type = 'button'
-  merge.append(icon('merge', 16), `Merge into ${repo?.currentBranch ?? 'HEAD'}`)
-  merge.disabled = Boolean(repo?.dirty)
+  if (branch.merged) {
+    controls.append(tag('already merged'))
+    if (branch.pullRequestUrl) controls.append(viewButton(branch, info))
+    return wrap
+  }
+
+  // Until the status arrives the two buttons are there but inert, so the row does not jump.
+  const noRemote = info !== undefined && !info.canPush
+  if (branch.pullRequestUrl ? branch.pushed === 'behind' && !noRemote : branch.pushed !== 'current' && !noRemote) {
+    const push = actionButton('btn-secondary', 'push', 'push', busy ? 'Pushing…' : branch.pullRequestUrl ? 'Push updates' : 'Push branch')
+    push.disabled = busy || !info
+    push.addEventListener('click', () => { if (info) void pushBranch(branch, info) })
+    controls.append(push)
+  }
+  if (branch.pullRequestUrl) controls.append(viewButton(branch, info))
+  else if (!noRemote) {
+    const create = actionButton('btn-secondary', 'pr', 'pull-request', `Create ${requestNoun(info)}`)
+    create.disabled = busy || !info?.ready
+    create.addEventListener('click', () => { if (info) openPullRequestDialog(branch, info) })
+    controls.append(create)
+  }
+
+  const merge = actionButton('btn-primary', 'merge', 'merge', `Merge into ${repo?.currentBranch ?? 'HEAD'}`)
+  merge.disabled = busy || Boolean(repo?.dirty)
   merge.title = repo?.dirty ? 'Commit or stash your changes first' : `Merge ${branch.branch}`
   merge.addEventListener('click', async () => {
     const confirmed = await confirmAction(
@@ -210,7 +285,71 @@ function branchActions(branch: TaskBranch, repo: BranchRepo | undefined): HTMLEl
     catch (error) { reportError('Merge failed', error); merge.disabled = false }
   })
   controls.append(merge)
-  return controls
+
+  // Why there is no pull request button, or why it is disabled, in words rather than a tooltip.
+  if (info?.reason && (noRemote || (!info.ready && !branch.pullRequestUrl))) wrap.append(element('p', 'review-forge-note', info.reason))
+  return wrap
+}
+
+// The dialog is filled once, when it opens: later inbox or snapshot renders never touch its fields.
+let dialogTarget: { branch: TaskBranch; info: ForgeStatus } | undefined
+let dialogRequest = 0
+
+function setSubmitting(submitting: boolean): void {
+  const submit = byId<HTMLButtonElement>('pull-request-submit')
+  submit.disabled = submitting
+  submit.textContent = submitting ? 'Opening…' : `Create ${requestNoun(dialogTarget?.info)}`
+}
+
+function openPullRequestDialog(branch: TaskBranch, info: ForgeStatus): void {
+  dialogTarget = { branch, info }
+  dialogRequest += 1
+  const draft = pullRequestDraft(branch)
+  byId('pull-request-title').textContent = `Create ${requestNoun(info)}`
+  byId<HTMLInputElement>('pull-request-name').value = draft.title
+  byId<HTMLTextAreaElement>('pull-request-body').value = draft.body
+  byId<HTMLInputElement>('pull-request-draft').checked = true
+  byId('pull-request-target').textContent = `Pushes ${branch.branch} to ${info.host}/${info.repo} and opens a ${requestNoun(info)} into ${info.baseBranch ?? "the repository's default branch"} with your signed-in ${info.cli}. Commit messages can quote the start of your prompt.`
+  byId('pull-request-error').textContent = ''
+  setSubmitting(false)
+  byId<HTMLDialogElement>('pull-request-dialog').showModal()
+}
+
+async function submitPullRequest(): Promise<void> {
+  if (!dialogTarget || byId<HTMLButtonElement>('pull-request-submit').disabled) return
+  const { branch, info } = dialogTarget
+  const request = dialogRequest
+  const dialog = byId<HTMLDialogElement>('pull-request-dialog')
+  const failure = byId('pull-request-error')
+  const title = byId<HTMLInputElement>('pull-request-name').value.trim()
+  if (!title) { failure.textContent = 'Give it a title.'; return }
+  failure.textContent = ''
+  setSubmitting(true)
+  // Closed (or reopened for another branch) while the request ran: report by toast only.
+  const current = (): boolean => request === dialogRequest && dialog.open
+  try {
+    const repos = await window.frontier.openPullRequest(branch.cwd, branch.branch, { title, body: byId<HTMLTextAreaElement>('pull-request-body').value, draft: byId<HTMLInputElement>('pull-request-draft').checked })
+    reviewRepos = repos
+    renderReview(); renderReviewBadge()
+    if (current()) dialog.close()
+    showToast(`Opened the ${requestNoun(info)} for ${branch.branch}`)
+  } catch (error) {
+    if (current()) { failure.textContent = errorMessage(error); setSubmitting(false) }
+    else reportError(`Could not create the ${requestNoun(info)}`, error)
+    // A push may have landed even though the request failed.
+    void loadReview()
+  }
+}
+
+function initPullRequestDialog(): void {
+  const dialog = byId<HTMLDialogElement>('pull-request-dialog')
+  restoreFocusOnClose(dialog)
+  // The button that opened it may have been rebuilt meanwhile: fall back to its replacement.
+  dialog.addEventListener('close', () => {
+    if (document.activeElement === document.body) byId('review-branch-actions').querySelector<HTMLButtonElement>('[data-action="pr"], button')?.focus()
+  })
+  byId('pull-request-cancel').addEventListener('click', () => dialog.close())
+  byId('pull-request-form').addEventListener('submit', (event) => { event.preventDefault(); void submitPullRequest() })
 }
 
 function fileRow(file: TaskBranch['files'][number]): HTMLElement {
@@ -241,6 +380,7 @@ export function renderReview(): void {
     title.textContent = 'Select a branch'
     subtitle.textContent = ''
     actions.replaceChildren(); files.replaceChildren()
+    renderedActions = ''
     byId('review-checks').hidden = true
     diff.replaceChildren(emptyBlock('Nothing selected', 'Choose a branch to see its checks, changed files and diff.'))
     renderedDiffKey = undefined
@@ -250,7 +390,10 @@ export function renderReview(): void {
   title.textContent = branch.subject
   subtitle.textContent = `${branch.branch} · ${repo?.name ?? ''}`
   subtitle.title = branch.cwd
-  actions.replaceChildren(branchActions(branch, repo))
+  requestForge(branch.cwd)
+  const info = forge.get(branch.cwd)
+  const built = JSON.stringify([branch.cwd, branch.branch, branch.merged, branch.pushed, branch.pullRequestUrl, repo?.currentBranch, repo?.dirty, info, pushing.has(`${branch.cwd}\n${branch.branch}`)])
+  if (built !== renderedActions) { renderedActions = built; actions.replaceChildren(branchActions(branch, repo, info)) }
   renderReviewChecks(branch)
 
   if (!branch.files.length) {
@@ -284,5 +427,6 @@ export function renderReviewBadge(): void {
 
 export function initReviewView(): void {
   onProjectChange(() => { renderReview(); renderReviewBadge() })
+  initPullRequestDialog()
   byId('review-refresh').addEventListener('click', () => void loadReview(true))
 }

@@ -402,3 +402,10 @@
 .lane-branch:hover:not(:disabled) { background: var(--surface-2); color: var(--fg); }
 .lane-branch:disabled { opacity: .6; cursor: default; }
 .lane-branch-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* The "Save as template" dialog. */
+#template-form { display: grid; gap: var(--s-3); padding: var(--s-5); }
+#template-form .dialog-title { margin: 0; padding: 0; }
+.template-summary { margin: 0; color: var(--fg-muted); font-size: var(--fs-12); line-height: var(--lh-body); overflow-wrap: anywhere; }
+#template-form .form-error { min-height: 0; margin: 0; overflow-wrap: anywhere; }
+#template-form .form-error:empty { display: none; }

@@ -10,7 +10,7 @@ import { AdvisorKeyManager } from './advisor'
 import { hydrateExecutablePath } from './env'
 import { WorkspaceRuntime } from './workspace'
 import { CliParticipantRunner } from './participants'
-import type { AdvisorPreviewInput, ChatContextItem, CreateTaskInput, ProviderPatch, ProxyTask, SelectedImage, WorkspaceParticipant } from '../shared/types'
+import type { AdvisorPreviewInput, ChatContextItem, CreateTaskInput, McpServerConfig, ProviderPatch, ProxyTask, SelectedImage, WorkspaceParticipant } from '../shared/types'
 
 let engine: OrchestrationEngine
 let workspaceRuntime: WorkspaceRuntime
@@ -80,6 +80,10 @@ function registerIpc(): void {
   ipcMain.handle('frontier:create-task', (_event, input: CreateTaskInput) => engine.createTask(input))
   ipcMain.handle('frontier:cancel-task', (_event, taskId: string) => engine.cancelTask(taskId))
   ipcMain.handle('frontier:retry-task', (_event, taskId: string) => engine.retryTask(taskId))
+  ipcMain.handle('frontier:save-template', (_event, taskId: string, name: string) => engine.saveTemplate(taskId, name))
+  ipcMain.handle('frontier:rename-template', (_event, templateId: string, name: string) => engine.renameTemplate(templateId, name))
+  ipcMain.handle('frontier:delete-template', (_event, templateId: string) => engine.deleteTemplate(templateId))
+  ipcMain.handle('frontier:run-template', (_event, templateId: string) => engine.runTemplate(templateId))
   ipcMain.handle('frontier:change-task-provider', (_event, taskId: string, providerId: string) => engine.changeTaskProvider(taskId, providerId))
   ipcMain.handle('frontier:continue-task', (_event, taskId: string, message: string, attachments?: ChatContextItem[]) => engine.continueTask(taskId, message, attachments))
   ipcMain.handle('frontier:read-task-file', (_event, taskId: string, path: string) => engine.readTaskFile(taskId, path))
@@ -113,6 +117,11 @@ function registerIpc(): void {
   ipcMain.handle('frontier:branch-file', (_event, cwd: string, branch: string, path: string) => engine.readBranchFile(cwd, branch, path))
   ipcMain.handle('frontier:merge-branch', (_event, cwd: string, branch: string) => engine.mergeBranch(cwd, branch))
   ipcMain.handle('frontier:delete-branch', (_event, cwd: string, branch: string) => engine.deleteBranch(cwd, branch))
+  ipcMain.handle('frontier:forge-status', (_event, cwd: string) => engine.forgeStatus(cwd))
+  ipcMain.handle('frontier:push-branch', (_event, cwd: string, branch: string) => engine.pushBranch(cwd, branch))
+  ipcMain.handle('frontier:open-pull-request', (_event, cwd: string, branch: string, input) => engine.openPullRequest(cwd, branch, input))
+  // The renderer names a branch, never a URL: the address is looked up and validated here.
+  ipcMain.handle('frontier:open-pull-request-page', async (_event, cwd: string, branch: string) => { await shell.openExternal(await engine.pullRequestPage(cwd, branch)) })
   ipcMain.handle('frontier:clear-finished', () => engine.clearFinishedTasks())
   ipcMain.handle('frontier:check-providers', () => engine.checkProviders())
   ipcMain.handle('frontier:update-provider', (_event, patch: ProviderPatch) => engine.updateProvider(patch))
@@ -124,6 +133,7 @@ function registerIpc(): void {
   ipcMain.handle('frontier:list-skills', (_event, cwd: string, refresh?: boolean) => engine.listSkills(cwd, refresh))
   ipcMain.handle('frontier:authenticate-mcp', (_event, serverId: string) => engine.authenticateMcpServer(serverId))
   ipcMain.handle('frontier:disconnect-mcp', (_event, serverId: string) => engine.disconnectMcpServer(serverId))
+  ipcMain.handle('frontier:test-mcp', (_event, server: McpServerConfig, cwd?: string) => engine.testMcpServer(server, cwd, app.getVersion()))
   ipcMain.handle('advisor:set-key', (_event, key: string) => engine.setAdvisorKey(key))
   ipcMain.handle('advisor:clear-key', () => engine.clearAdvisorKey())
   ipcMain.handle('advisor:test', () => engine.testAdvisor())

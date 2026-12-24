@@ -21,7 +21,7 @@ export function showToast(message: string, kind: 'status' | 'alert' = 'status'):
 }
 
 export function errorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message.replace(/^Error invoking remote method '[^']+':\s*/, '')
+  if (error instanceof Error) return error.message.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, '')
   return String(error)
 }
 

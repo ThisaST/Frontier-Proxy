@@ -1,9 +1,13 @@
 /* ---------- Settings → Context & Tools (views/control.ts) ---------- */
 .cp-server-list { display: flex; flex-direction: column; gap: var(--s-3); margin-top: var(--s-2); }
 .cp-server { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-3); }
-.cp-server-top { display: grid; grid-template-columns: auto minmax(0, 1fr) 110px auto; align-items: center; gap: var(--s-2); }
+.cp-server-top { display: grid; grid-template-columns: auto minmax(0, 1fr) 110px auto auto; align-items: center; gap: var(--s-2); }
 .cp-server-detail { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
 .cp-server-detail .settings-field { padding-top: 0; }
+.cp-test { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); min-width: 0; }
+.cp-test[hidden] { display: none; }
+.cp-test .status { overflow-wrap: anywhere; }
+.cp-test-detail { align-self: stretch; max-height: 160px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cp-wide { grid-column: 1 / -1; }
 .cp-short { min-height: 56px; }
 .cp-server-auth { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--border); }

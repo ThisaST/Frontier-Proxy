@@ -7,11 +7,13 @@
 // other field, MCP server rows included (a row is one object, its switch one of its fields), waits
 // for the tab's save bar. The dirty guard keeps a typed-but-unsaved field across tab changes, and a
 // clean draft re-reads the saved profile on entry so it never goes stale.
-import type { ControlPlaneProfile, McpAuthStatus, McpServerConfig, McpTransport } from '../../../shared/types'
+import type { ControlPlaneProfile, McpAuthStatus, McpServerConfig, McpTestResult, McpTransport } from '../../../shared/types'
 import { byId, element, textArea, textInput } from '../ui/dom'
 import { status, type StatusTone } from '../ui/components'
 import { errorMessage, reportError, showToast } from '../ui/feedback'
 import { linesToRecord, recordToLines, splitArguments, textLines } from '../ui/format'
+import { announce } from '../ui/announce'
+import { currentProject } from '../project'
 import { bindSaveBar, createDirtyGuard, type DirtyGuard } from '../ui/dirty'
 import { snapshot, setSnapshot } from '../state'
 import { SKILL_CAPABLE_KINDS } from './skills'
@@ -130,53 +132,125 @@ function serverAuth(server: McpServerConfig): HTMLElement {
   return auth
 }
 
+// "Test" results by server id, so they survive a re-render. `key` is the connection the result is
+// about: once the row no longer matches it, the result is gone and a late answer is dropped.
+interface ServerTest { key: string; result?: McpTestResult }
+const serverTests = new Map<string, ServerTest>()
+const testViews = new Map<string, { button: HTMLButtonElement; slot: HTMLElement }>()
+
+const connectionKey = (server: McpServerConfig): string =>
+  JSON.stringify([server.transport, server.command, server.args, server.env, server.url, server.headers])
+
+function testSummary(result: McpTestResult): string {
+  const name = [result.serverName, result.serverVersion].filter(Boolean).join(' ')
+  const tools = result.toolCount === undefined ? '' : `${result.toolCount} tool${result.toolCount === 1 ? '' : 's'}`
+  return ['Reachable', name, tools, `${(result.durationMs / 1000).toFixed(1)} s`].filter(Boolean).join(' · ')
+}
+
+// Only this row's button and result nodes, so typing in another row is never interrupted.
+function paintTest(server: McpServerConfig): void {
+  const view = testViews.get(server.id)
+  if (!view) return
+  let test = serverTests.get(server.id)
+  if (test && test.key !== connectionKey(server)) { serverTests.delete(server.id); test = undefined }
+  const running = Boolean(test && !test.result)
+  view.button.disabled = running
+  view.button.textContent = running ? 'Testing…' : 'Test'
+  view.slot.hidden = !test
+  if (!test) { view.slot.replaceChildren(); return }
+  const { result } = test
+  if (!result) { view.slot.replaceChildren(status('running', 'Testing…')); return }
+  view.slot.replaceChildren(status(result.ok ? 'ok' : 'danger', result.ok ? testSummary(result) : result.message))
+  if (result.detail) {
+    const detail = element('pre', 'code cp-test-detail', result.detail)
+    detail.tabIndex = 0
+    detail.setAttribute('aria-label', `Output from ${server.name || 'this MCP server'}`)
+    view.slot.append(detail)
+  }
+}
+
+async function testServer(server: McpServerConfig): Promise<void> {
+  const test: ServerTest = { key: connectionKey(server) }
+  const name = (): string => server.name || 'MCP server'
+  const hadFocus = document.activeElement === testViews.get(server.id)?.button
+  serverTests.set(server.id, test)
+  paintTest(server)
+  announce(`mcp-test-${server.id}`, `Testing ${name()}`)
+  let result: McpTestResult
+  try { result = await window.frontier.testMcpServer(server, currentProject) }
+  catch (error) { result = { serverId: server.id, ok: false, message: errorMessage(error), durationMs: 0 } }
+  // Dropped if the row was edited, removed or tested again meanwhile.
+  if (serverTests.get(server.id) !== test || test.key !== connectionKey(server)) return
+  test.result = result
+  paintTest(server)
+  // Disabling the button dropped its focus; give it back unless the user has moved on.
+  if (hadFocus && document.activeElement === document.body) testViews.get(server.id)?.button.focus()
+  announce(`mcp-test-${server.id}`, `${name()}: ${result.ok ? testSummary(result) : `failed. ${result.message}`}`)
+}
+
 function renderMcpServers(): void {
   const draft = ensureDraft()
   const list = byId('cp-server-list')
+  testViews.clear()
   if (!draft.mcpServers.length) {
     list.replaceChildren(element('p', 'settings-empty', 'No MCP servers yet. Add one, or import a .mcp.json, to share it across every agent.'))
     return
   }
   list.replaceChildren(...draft.mcpServers.map((server) => {
+    // An edit to any connection field drops this row's test result.
+    const connectionEdited = (): void => { serverEdited(); paintTest(server) }
     const row = element('div', 'cp-server')
     const top = element('div', 'cp-server-top')
     const toggle = switchControl(undefined, server.enabled, `Enable ${server.name || 'this MCP server'}`)
     toggle.input.addEventListener('change', () => { server.enabled = toggle.input.checked; serverEdited() })
 
     const name = textInput(server.name); name.className = 'input mono-text'; name.placeholder = 'server-name'; name.setAttribute('aria-label', 'Server name')
-    name.addEventListener('input', () => { server.name = name.value; toggle.input.setAttribute('aria-label', `Enable ${server.name || 'this MCP server'}`); serverEdited() })
+    name.addEventListener('input', () => {
+      server.name = name.value
+      toggle.input.setAttribute('aria-label', `Enable ${server.name || 'this MCP server'}`)
+      test.setAttribute('aria-label', `Test ${server.name || 'this MCP server'}`)
+      serverEdited()
+    })
 
     const transport = document.createElement('select'); transport.className = 'select'; transport.setAttribute('aria-label', 'Transport')
     for (const option of ['stdio', 'http', 'sse']) transport.append(new Option(option, option))
     transport.value = server.transport
     transport.addEventListener('change', () => { server.transport = transport.value as McpTransport; serverEdited(); renderMcpServers() })
 
+    const test = kitButton('secondary', 'Test', undefined, true)
+    test.setAttribute('aria-label', `Test ${server.name || 'this MCP server'}`)
+    test.addEventListener('click', () => void testServer(server))
+
     const remove = kitButton('danger', 'Remove', undefined, true)
     remove.setAttribute('aria-label', `Remove ${server.name || 'this MCP server'}`)
     remove.addEventListener('click', () => {
       draft.mcpServers = draft.mcpServers.filter((item) => item.id !== server.id)
+      serverTests.delete(server.id)
       serverEdited(); renderMcpServers()
     })
-    top.append(toggle.wrap, name, transport, remove)
+    top.append(toggle.wrap, name, transport, test, remove)
 
     const detail = element('div', 'cp-server-detail')
     if (server.transport === 'stdio') {
       const command = textInput(server.command ?? ''); command.className = 'input mono-text'; command.placeholder = 'npx'
-      command.addEventListener('input', () => { server.command = command.value; serverEdited() })
+      command.addEventListener('input', () => { server.command = command.value; connectionEdited() })
       const args = textInput((server.args ?? []).join(' ')); args.className = 'input mono-text'; args.placeholder = 'space-separated'
-      args.addEventListener('input', () => { server.args = splitArguments(args.value); serverEdited() })
+      args.addEventListener('input', () => { server.args = splitArguments(args.value); connectionEdited() })
       const env = textArea(recordToLines(server.env, '='), 2); env.className = 'textarea mono-text cp-short'; env.placeholder = 'KEY=value (one per line)'
-      env.addEventListener('input', () => { server.env = linesToRecord(env.value, '='); serverEdited() })
+      env.addEventListener('input', () => { server.env = linesToRecord(env.value, '='); connectionEdited() })
       detail.append(labelled('Command', command), labelled('Arguments', args), labelled('Environment variables', env, true))
     } else {
       const url = textInput(server.url ?? ''); url.className = 'input mono-text'; url.placeholder = 'https://host/mcp'
-      url.addEventListener('input', () => { server.url = url.value; serverEdited() })
+      url.addEventListener('input', () => { server.url = url.value; connectionEdited() })
       const headers = textArea(recordToLines(server.headers, ': '), 2); headers.className = 'textarea mono-text cp-short'; headers.placeholder = 'Header-Name: value (one per line)'
-      headers.addEventListener('input', () => { server.headers = linesToRecord(headers.value, ':'); serverEdited() })
+      headers.addEventListener('input', () => { server.headers = linesToRecord(headers.value, ':'); connectionEdited() })
       detail.append(labelled('Server URL', url, true), labelled('Headers', headers, true))
     }
-    row.append(top, detail)
+    const slot = element('div', 'cp-test')
+    testViews.set(server.id, { button: test, slot })
+    row.append(top, detail, slot)
     if (server.transport !== 'stdio') row.append(serverAuth(server))
+    paintTest(server)
     return row
   }))
 }

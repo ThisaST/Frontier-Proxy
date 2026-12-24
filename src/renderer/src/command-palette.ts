@@ -3,9 +3,11 @@ import { byId, element } from './ui/dom'
 import { icon, type IconName } from './ui/icons'
 import { restoreFocusOnClose } from './ui/components'
 import { providerName } from './providers-view-model'
-import { taskKindLabel } from './task-helpers'
+import { taskIsBusy, taskKindLabel } from './task-helpers'
 import { chooseProjectInteractively } from './project'
-import { snapshot } from './state'
+import { composing, currentView, selectedTaskId, snapshot } from './state'
+import { describeTemplate } from '../../shared/templates'
+import { openTemplateDialog, runTemplate, showTemplateSettings } from './templates'
 import { switchView } from './main'
 import { setDock, setFamily } from './theme'
 import { openTask, toggleInspector, toggleTaskList } from './views/tasks'
@@ -55,7 +57,19 @@ function commandPaletteEntries(query: string): CommandPaletteEntry[] {
     { icon: 'trash', label: 'Clear finished tasks', detail: 'Remove completed, failed, and cancelled tasks', keywords: 'clean history', run: () => byId<HTMLButtonElement>('clear-finished').click() }
   ]
   const normalized = query.trim().toLowerCase()
-  const matchingCommands = commands.filter((entry) => !normalized || `${entry.label} ${entry.detail} ${entry.keywords}`.toLowerCase().includes(normalized))
+  const selected = currentView === 'tasks' && !composing ? snapshot?.tasks.find((task) => task.id === selectedTaskId) : undefined
+  if (selected && !taskIsBusy(selected)) commands.push({ icon: 'template', label: 'Save this task as a template', detail: selected.prompt, keywords: 'template recipe run save', run: () => openTemplateDialog(selected) })
+  commands.push({ icon: 'template', label: 'Manage templates', detail: 'Settings: run, rename, or delete task templates', keywords: 'template recipe saved', run: showTemplateSettings })
+  const templates = (snapshot?.settings.templates ?? []).map((template): CommandPaletteEntry => ({
+    icon: 'template',
+    label: `Run template: ${template.name}`,
+    detail: describeTemplate(template, snapshot.settings.providers),
+    keywords: `${template.prompt} template recipe run saved`,
+    run: () => void runTemplate(template.id)
+  }))
+  const matches = (entry: CommandPaletteEntry): boolean => !normalized || `${entry.label} ${entry.detail} ${entry.keywords}`.toLowerCase().includes(normalized)
+  // New task and Compare agents lead, then saved templates, then navigation.
+  const matchingCommands = [...commands.slice(0, 2).filter(matches), ...templates.filter(matches).slice(0, normalized ? undefined : 5), ...commands.slice(2).filter(matches)]
   const matchingTasks = (snapshot?.tasks ?? [])
     .filter((task) => !normalized || `${task.prompt} ${task.type} ${task.status} ${providerName(task.selectedProviderId)}`.toLowerCase().includes(normalized))
     .slice(0, normalized ? 10 : 5)

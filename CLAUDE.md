@@ -20,7 +20,8 @@ with that provider's own CLI (e.g. `copilot login`), not to inject a key from th
 
 **Narrow exception — auxiliary services** ([ADR 0002](docs/adr/0002-auxiliary-service-credentials.md)).
 A service that never runs a coding agent may hold an opt-in credential. Today that means the
-Jev routing advisor; forge APIs will follow. Such a credential is:
+Jev routing advisor. Pull requests are not one: they go through the user's own `gh`/`glab`
+login and need no credential here (see *Branch review inbox*). Such a credential is:
 - encrypted with `safeStorage` and kept in the main process only;
 - exposed to the renderer only as `hasKey`, and never logged or persisted in state;
 - redacted from errors.
@@ -145,6 +146,15 @@ claude/copilot/codex kinds). Remote servers can authenticate through browser OAu
 are encrypted with Electron `safeStorage`, remain in the main process, refresh automatically,
 and reach provider processes through environment-backed header placeholders. Copilot's
 sheet also maps GitHub MCP tool/toolset selections to the CLI's per-session flags.
+
+Each row has a **Test** button (`src/main/mcp-test.ts`, no Electron, never throws): it runs the MCP
+handshake (`initialize`, then `tools/list` for a count) over stdio, Streamable HTTP or legacy SSE
+and reports reachable, or the server's own stderr / exit code / HTTP status. It launches the real
+command **only on click**, in the current project, and kills the whole process group afterwards. It
+tests what the row holds, so an unsaved draft or a disabled server works and nothing is saved.
+`${VAR}` / `${VAR:-default}` are expanded from Frontier's environment, a stored OAuth token is
+added as for a real run, and env, header, token and secret-looking URL values are redacted from
+everything returned.
 See `PLAN.md` for the full roadmap.
 
 ## Skills manager (Settings → Skills)
@@ -349,6 +359,20 @@ Each branch also carries the **verification report** for the run that produced i
 report does not live in git, so `listBranchInbox(cwds, verificationFor?)` takes a lookup
 and the engine supplies it from `branchRecords()` (task subtasks + workspace turns, keyed
 by cwd+branch). `branches.ts` stays a pure git module that knows nothing about tasks.
+
+**Push and pull request** (`src/main/forge.ts`, no Electron import, `tests/forge.test.ts`) —
+a branch can also be pushed and opened as a pull (GitLab: merge) request, delegated to the
+`gh`/`glab` login the user already has. Frontier stores, reads and asks for **no forge token**,
+never runs a login command (it shows the command), never force-pushes, and strips userinfo
+from anything taken from a remote URL. `forgeStatus(cwd)` says where a branch would go (the
+current branch's upstream remote, else `origin`, else the only one) and, in words, why a pull
+request is unavailable. The engine refuses a cwd the inbox does not list. The request's address
+lives in the branch's own git config (`branch.<b>.frontier-pull-request`, removed with the
+branch), not in app state; the renderer never passes a URL — main looks it up and re-checks
+the host before opening it. Neither pushing nor opening records an outcome, and deleting a
+branch that **has a pull request is not a `discarded`**: its fate is decided on the forge.
+`pullRequestDraft` (`src/shared/pull-request.ts`) pre-fills the description with files and
+check results only — never the prompt or a local path.
 
 ## Verification lane (`src/main/verify.ts`)
 
@@ -571,12 +595,26 @@ Intentional cancellation is terminal for the current run and never enters automa
 Without an explicit change, subsequent turns stay pinned to the most recently selected provider
 even when that CLI has no resumable session id.
 
+## Task templates (`src/shared/templates.ts`)
+
+`AppSettings.templates` holds saved run shapes: name, first prompt, run mode (single /
+orchestrate / bench), policy, chosen agent, model + owning agent, compared agents, skills and cwd.
+`templateFromTask` records what the **user** chose, never what routing decided (an Automatic run
+stays Automatic), and never attachments. Only the engine's `saveTemplate` / `renameTemplate` /
+`deleteTemplate` write them — they are deliberately not in `updateSettings`' Pick list — with
+unique names (case-insensitive, ≤80) and a cap of 100. `runTemplate` goes through `createTask`,
+and refuses with `templateProblem`'s sentence when a saved agent is removed or disabled: **never
+substitute another agent**. In the renderer, `templates.ts` holds the save dialog and run helpers,
+`views/templates.ts` the Settings → General list (re-rendered only when templates or the provider
+facts change), the palette lists `Run template: <name>`, and `TaskForm.apply()` fills the composer
+for "Open in composer" without starting.
+
 ## Renderer architecture & design system
 
 The renderer is split by responsibility, not by screen alone — `src/renderer/src/`:
 
 - **`main.ts`** — bootstrap and the shell: wires the IPC snapshot listener to `render()`,
-  initializes every view module (`init*View`), the theme, the command palette and the project
+  initializes every view module (`init*View`), the theme, the command palette (which also runs task templates) and the project
   switcher, and owns `switchView()` plus the `HEADER` table (each screen's title, which of the
   header's action buttons it shows, whether the project switcher applies). Each snapshot runs the
   cross-cutting renders (`renderTasks`, `renderSettings`, `renderAdvisorStatus`,
@@ -599,7 +637,7 @@ The renderer is split by responsibility, not by screen alone — `src/renderer/s
   `fieldLabel`, plus `inspectorSection` and `dialogHandle`, per
   `docs/design-calm.md` §4.
 - **`views/*.ts`** — one file per screen or Settings tab: `tasks`, `compose` (Tasks' compose
-  state), `agents`, `review`, `settings` (the tab list, General, Appearance, Verification),
+  state), `agents`, `review`, `settings` (the tab list, General, Appearance, Verification), `templates` (General's Task templates list),
   and `routing`, `control` (Context & Tools) and `skills`, which are Settings tabs that render
   into their own panels. Each owns its render function and DOM wiring. `views/settings-parts.ts`
   holds the builders the TS-made tabs share (`settingsSection`, `settingsRow`, `settingsTable`,
@@ -646,6 +684,10 @@ full spec):
 - `scripts/check-contrast.mjs` (`pnpm check:contrast`; `tests/contrast.test.ts` runs the same
   check) computes WCAG ratios for every text token pair straight from `tokens.css`, in all six
   variants, and fails below 4.5:1 — `--fg-faint` included.
+- `scripts/check-a11y.mjs` (`pnpm check:a11y`) opens the built renderer in headless Chrome with the
+  canned bridge in `site/scripts/screenshots/demo.js` (`scripts/renderer-harness.mjs`) and fails on
+  any axe violation, on every screen, light and dark, at 1440 and 720 px. A new screen, tab or
+  dialog gets a line in its `SCREENS` table. CI runs both checks on every pull request.
 
 **Live snapshots must not clobber an unsaved form edit.** A streamed task run touches
 snapshot state continuously (see "Snapshot coalescing" below), and every view re-renders
@@ -945,6 +987,7 @@ pnpm dev                       # run in dev
 pnpm typecheck                 # tsc for node + web projects
 pnpm test                      # vitest
 pnpm check:contrast            # WCAG ratios for every text token pair, all six themes
+pnpm build && pnpm check:a11y  # axe-core over every screen of the built renderer, in local Chrome
 pnpm package                   # electron-builder --dir (unpacked)
 pnpm dist                      # full installers for the current OS
 pnpm changeset                 # add a release note + bump type for this PR

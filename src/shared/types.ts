@@ -147,6 +147,19 @@ export interface McpServerConfig {
   headers?: Record<string, string>
 }
 
+// The outcome of Settings → Context & Tools' per-server "Test". Secrets are already redacted.
+export interface McpTestResult {
+  serverId: string
+  ok: boolean
+  message: string
+  // The server's own words: stderr / stdout tail, or the HTTP response body.
+  detail?: string
+  serverName?: string
+  serverVersion?: string
+  toolCount?: number
+  durationMs: number
+}
+
 export type McpAuthState = 'not-authenticated' | 'authenticating' | 'authenticated' | 'manual' | 'error'
 
 // Sanitized runtime state exposed to the renderer. OAuth credentials never
@@ -552,6 +565,32 @@ export interface TaskBranch {
   // Checks that ran in the worktree this branch came from, joined on the branch
   // name. Absent for a branch whose run predates verification.
   verification?: VerificationReport
+  // From the branch's upstream tracking ref: 'behind' means it has local commits
+  // that were not pushed yet. Absent for a branch that was never pushed.
+  pushed?: 'current' | 'behind'
+  // The pull (or merge) request opened from Review, kept in the branch's own git config.
+  pullRequestUrl?: string
+}
+
+// Where a repository's branches can be pushed, and whether a pull request can be
+// opened there with the forge CLI the user is signed in to. Carries no URL and no credential.
+export interface ForgeStatus {
+  cwd: string
+  remote?: string
+  host?: string
+  repo?: string
+  kind?: 'github' | 'gitlab'
+  cli?: 'gh' | 'glab'
+  ready: boolean
+  reason?: string
+  baseBranch?: string
+  canPush: boolean
+}
+
+export interface PullRequestInput {
+  title: string
+  body: string
+  draft: boolean
 }
 
 export interface BranchRepo {
@@ -622,6 +661,25 @@ export interface NotificationSettings {
   onlyWhenUnfocused: boolean
 }
 
+export type TemplateRunMode = 'single' | 'orchestrate' | 'bench'
+
+// A saved run shape (src/shared/templates.ts). Attachments are deliberately not part of it.
+export interface TaskTemplate {
+  id: string
+  name: string
+  prompt: string
+  cwd: string
+  runMode: TemplateRunMode
+  mode: RoutingMode
+  preferredProviderId?: string
+  model?: string
+  // The agent the model was picked from; model ids are CLI-specific.
+  modelProviderId?: string
+  benchProviderIds?: string[]
+  skillIds?: string[]
+  createdAt: string
+}
+
 export interface AppSettings {
   providers: ProviderConfig[]
   maxParallelTasks: number
@@ -636,6 +694,8 @@ export interface AppSettings {
   // scores exactly as it did before outcome tracking existed.
   learnFromOutcomes: boolean
   advisor: RoutingAdvisorSettings
+  // Changed only through the engine's template methods, never updateSettings.
+  templates: TaskTemplate[]
 }
 
 export interface AppSnapshot {
@@ -807,6 +867,10 @@ export interface FrontierApi {
   createTask(input: CreateTaskInput): Promise<ProxyTask>
   cancelTask(taskId: string): Promise<void>
   retryTask(taskId: string): Promise<ProxyTask>
+  saveTemplate(taskId: string, name: string): Promise<AppSnapshot>
+  renameTemplate(templateId: string, name: string): Promise<AppSnapshot>
+  deleteTemplate(templateId: string): Promise<AppSnapshot>
+  runTemplate(templateId: string): Promise<ProxyTask>
   changeTaskProvider(taskId: string, providerId: string): Promise<ProxyTask>
   continueTask(taskId: string, message: string, attachments?: ChatContextItem[]): Promise<ProxyTask>
   readTaskFile(taskId: string, path: string): Promise<TaskFileContent>
@@ -819,6 +883,10 @@ export interface FrontierApi {
   readBranchFile(cwd: string, branch: string, path: string): Promise<string>
   mergeBranch(cwd: string, branch: string): Promise<BranchRepo[]>
   deleteBranch(cwd: string, branch: string): Promise<BranchRepo[]>
+  forgeStatus(cwd: string): Promise<ForgeStatus>
+  pushBranch(cwd: string, branch: string): Promise<BranchRepo[]>
+  openPullRequest(cwd: string, branch: string, input: PullRequestInput): Promise<BranchRepo[]>
+  openPullRequestPage(cwd: string, branch: string): Promise<void>
   clearFinishedTasks(): Promise<void>
   checkProviders(): Promise<AppSnapshot>
   updateProvider(patch: ProviderPatch): Promise<AppSnapshot>
@@ -830,6 +898,7 @@ export interface FrontierApi {
   listSkills(cwd: string, refresh?: boolean): Promise<SkillCatalog>
   authenticateMcpServer(serverId: string): Promise<AppSnapshot>
   disconnectMcpServer(serverId: string): Promise<AppSnapshot>
+  testMcpServer(server: McpServerConfig, cwd?: string): Promise<McpTestResult>
   setAdvisorKey(key: string): Promise<AppSnapshot>
   clearAdvisorKey(): Promise<AppSnapshot>
   testAdvisor(): Promise<AdvisorTestResult>

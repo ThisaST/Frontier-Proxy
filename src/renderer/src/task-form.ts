@@ -44,6 +44,9 @@ export interface TaskForm {
   scheduleSkillsLoad(cwd: string): void
   resetSkills(): void
   reset(): void
+  // Fills the form from a saved run without starting it. Resolves once the skills catalog of
+  // input.cwd has been read and the saved selection applied.
+  apply(input: CreateTaskInput): Promise<void>
   submit(cwd: string): Promise<ProxyTask>
 }
 
@@ -53,6 +56,9 @@ export function createTaskForm(ids: TaskFormIds): TaskForm {
   let taskSkillsSelection = new Set<string>()
   let taskSkillsTouched = false
   let taskSkillsDebounce: number | undefined
+  let taskSkillsRequest = 0
+  // A saved selection waiting for its project's catalog; `ids` undefined means the default.
+  let pendingSkills: { cwd: string; ids?: string[] } | undefined
 
   function defaultTaskSkillsSelection(catalog: SkillCatalog): Set<string> {
     const disabled = new Set(snapshot.settings.skills.disabledIds)
@@ -61,7 +67,8 @@ export function createTaskForm(ids: TaskFormIds): TaskForm {
 
   function updateTaskSkillsSummary(): void {
     if (!ids.skillsSummary) return
-    const count = !taskSkillsCatalog ? 'Not scanned yet' : taskSkillsCatalog.skills.length ? `${taskSkillsSelection.size} of ${taskSkillsCatalog.skills.length} enabled` : 'None found'
+    const enabled = taskSkillsCatalog?.skills.filter((skill) => taskSkillsSelection.has(skill.id)).length ?? 0
+    const count = !taskSkillsCatalog ? 'Not scanned yet' : taskSkillsCatalog.skills.length ? `${enabled} of ${taskSkillsCatalog.skills.length} enabled` : 'None found'
     byId(ids.skillsSummary).textContent = `${count}${runMode === 'bench' && taskSkillsCatalog?.skills.length ? ' · every lane' : ''}`
   }
 
@@ -89,6 +96,8 @@ export function createTaskForm(ids: TaskFormIds): TaskForm {
 
   function resetTaskSkillsState(): void {
     window.clearTimeout(taskSkillsDebounce)
+    taskSkillsRequest += 1
+    pendingSkills = undefined
     taskSkillsCatalog = undefined
     taskSkillsSelection = new Set()
     taskSkillsTouched = false
@@ -100,11 +109,16 @@ export function createTaskForm(ids: TaskFormIds): TaskForm {
   async function loadTaskSkills(cwd: string): Promise<void> {
     const trimmed = cwd.trim()
     if (!trimmed) { resetTaskSkillsState(); return }
+    const request = ++taskSkillsRequest
+    if (pendingSkills && pendingSkills.cwd !== cwd) pendingSkills = undefined
     try {
       const catalog = await window.frontier.listSkills(trimmed)
+      if (request !== taskSkillsRequest) return // a later load owns the field
+      const saved = pendingSkills?.ids
+      pendingSkills = undefined
       taskSkillsCatalog = catalog
-      taskSkillsSelection = defaultTaskSkillsSelection(catalog)
-      taskSkillsTouched = false
+      taskSkillsSelection = saved ? new Set(saved) : defaultTaskSkillsSelection(catalog)
+      taskSkillsTouched = Boolean(saved)
     } catch {
       // A path that doesn't resolve yet is normal mid-typing; leave the field as-is.
       return
@@ -117,12 +131,12 @@ export function createTaskForm(ids: TaskFormIds): TaskForm {
     taskSkillsDebounce = window.setTimeout(() => void loadTaskSkills(cwd), 300)
   }
 
-  function renderBenchProviders(): void {
+  function renderBenchProviders(ticked?: string[]): void {
     if (!ids.benchProviders) return
     const container = byId(ids.benchProviders)
     const eligible = snapshot.providers.filter((provider) => provider.enabled && provider.runtime.available)
     // A live snapshot re-renders this list; the ticks the user already made survive it.
-    const checked = new Set(selectedBenchProviders())
+    const checked = new Set(ticked ?? selectedBenchProviders())
     if (eligible.length < 2) {
       container.replaceChildren(element('p', 'field-help', 'At least two installed, signed-in agents are needed for a comparison.'))
       return
@@ -174,6 +188,7 @@ export function createTaskForm(ids: TaskFormIds): TaskForm {
     const select = byId<HTMLSelectElement>(ids.modelSelect)
     const custom = byId<HTMLInputElement>(ids.modelCustom)
     const current = select.value
+    const currentOwner = select.selectedOptions[0]?.dataset.providerId
     const overrideId = byId<HTMLSelectElement>(ids.providerOverrideSelect).value
     const providers = snapshot.providers.filter((provider) => provider.enabled && (!overrideId || provider.id === overrideId))
     const groups = providers
@@ -193,7 +208,16 @@ export function createTaskForm(ids: TaskFormIds): TaskForm {
     select.replaceChildren(new Option('Provider default', ''), ...groups, new Option('Custom model…', '__custom__'))
     const values = new Set(['', '__custom__', ...groups.flatMap((group) => [...group.children].map((option) => (option as HTMLOptionElement).value))])
     select.value = values.has(current) ? current : ''
+    // The same id can be listed under two agents; keep the one it was picked from.
+    if (select.value) selectListedModel(current, currentOwner)
     custom.hidden = select.value !== '__custom__'
+  }
+
+  function selectListedModel(model: string, owner: string | undefined): boolean {
+    const option = [...byId<HTMLSelectElement>(ids.modelSelect).querySelectorAll<HTMLOptionElement>('optgroup option')]
+      .find((item) => item.value === model && item.dataset.providerId === owner)
+    if (option) option.selected = true
+    return Boolean(option)
   }
 
   function selectedModel(): string | undefined {
@@ -206,7 +230,8 @@ export function createTaskForm(ids: TaskFormIds): TaskForm {
   // chosen agent, or to nobody in particular under Automatic.
   function selectedModelProvider(): string | undefined {
     const select = byId<HTMLSelectElement>(ids.modelSelect)
-    if (select.value === '__custom__') return byId<HTMLSelectElement>(ids.providerOverrideSelect).value || undefined
+    // A custom id filled by apply() keeps its owner until it is retyped.
+    if (select.value === '__custom__') return byId<HTMLSelectElement>(ids.providerOverrideSelect).value || byId(ids.modelCustom).dataset.providerId || undefined
     return select.selectedOptions[0]?.dataset.providerId || undefined
   }
 
@@ -215,8 +240,37 @@ export function createTaskForm(ids: TaskFormIds): TaskForm {
     byId<HTMLSelectElement>(ids.modelSelect).value = ''
     byId<HTMLInputElement>(ids.modelCustom).value = ''
     byId<HTMLInputElement>(ids.modelCustom).hidden = true
+    delete byId(ids.modelCustom).dataset.providerId
+    pendingSkills = undefined
     clearComposerDraft(ids.promptInput)
     setRunMode('single')
+  }
+
+  async function apply(input: CreateTaskInput): Promise<void> {
+    const mode: RunMode = input.benchProviderIds?.length ? 'bench' : input.orchestrate ? 'orchestrate' : 'single'
+    byId<HTMLTextAreaElement>(ids.promptInput).value = input.prompt
+    clearComposerDraft(ids.promptInput)
+    byId<HTMLSelectElement>(ids.routingModeSelect).value = input.mode
+    renderProviderOptions()
+    const provider = byId<HTMLSelectElement>(ids.providerOverrideSelect)
+    provider.value = input.preferredProviderId ?? ''
+    if (provider.selectedIndex < 0) provider.value = '' // the saved agent is gone or turned off
+    renderModelOptions()
+    const select = byId<HTMLSelectElement>(ids.modelSelect)
+    const custom = byId<HTMLInputElement>(ids.modelCustom)
+    custom.value = ''
+    delete custom.dataset.providerId
+    select.value = ''
+    if (input.model && !selectListedModel(input.model, input.modelProviderId)) {
+      select.value = '__custom__'
+      custom.value = input.model
+      if (input.modelProviderId) custom.dataset.providerId = input.modelProviderId
+    }
+    custom.hidden = select.value !== '__custom__'
+    setRunMode(mode)
+    renderBenchProviders(input.benchProviderIds ?? [])
+    pendingSkills = { cwd: input.cwd, ids: input.skillIds }
+    await loadTaskSkills(input.cwd)
   }
 
   async function submit(cwd: string): Promise<ProxyTask> {
@@ -234,7 +288,8 @@ export function createTaskForm(ids: TaskFormIds): TaskForm {
       orchestrate: runMode === 'orchestrate',
       benchProviderIds: benchIds,
       attachments: messageContext(ids.promptInput, prompt),
-      skillIds: taskSkillsTouched ? [...taskSkillsSelection] : undefined
+      // Started before the catalog arrived: the saved selection still counts.
+      skillIds: pendingSkills?.cwd === cwd ? pendingSkills.ids : taskSkillsTouched ? [...taskSkillsSelection] : undefined
     })
     for (const item of composerDraft(ids.promptInput).items) {
       const preview = composerDraft(ids.promptInput).previews.get(item.id)
@@ -254,6 +309,7 @@ export function createTaskForm(ids: TaskFormIds): TaskForm {
       custom.hidden = byId<HTMLSelectElement>(ids.modelSelect).value !== '__custom__'
       if (!custom.hidden) custom.focus()
     })
+    byId(ids.modelCustom).addEventListener('input', () => { delete byId(ids.modelCustom).dataset.providerId })
   }
 
   return {
@@ -270,6 +326,7 @@ export function createTaskForm(ids: TaskFormIds): TaskForm {
     scheduleSkillsLoad: scheduleTaskSkillsLoad,
     resetSkills: resetTaskSkillsState,
     reset,
+    apply,
     submit
   }
 }

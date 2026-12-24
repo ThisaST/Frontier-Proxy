@@ -20,6 +20,7 @@ const SCREENS = [
   ['tasks: conversation', async (page) => { await nav('tasks')(page); await page.evaluate(() => document.querySelector('#task-list .task-row').click()) }, '#surface-thread'],
   ['workspaces', nav('workspace'), '#workspace-thread'],
   ['review', async (page) => { await nav('review')(page); await page.click('#review-list .review-branch') }, '#review-files .review-file'],
+  ['review: pull request dialog', async (page) => { await nav('review')(page); await page.click('#review-list .review-branch'); await page.click('#review-branch-actions [data-action="pr"]:not([disabled])') }, '#pull-request-dialog[open]', async (page) => { await page.click('#pull-request-cancel') }],
   ['agents', nav('agents'), '#agents-table'],
   ['agents: sheet', async (page) => { await nav('agents')(page); await page.click('#agents-table .agents-row') }, '#agent-drawer[open]', async (page) => { await page.click('#agent-drawer-close') }],
   ['office', nav('office'), '#office-roster li'],

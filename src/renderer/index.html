@@ -534,6 +534,18 @@
       </div>
     </dialog>
 
+    <dialog id="pull-request-dialog" class="dialog" aria-labelledby="pull-request-title">
+      <form id="pull-request-form" novalidate>
+        <h2 id="pull-request-title" class="dialog-title">Create pull request</h2>
+        <label class="field"><span class="field-label">Title</span><input id="pull-request-name" class="input" maxlength="256" autocomplete="off" /></label>
+        <label class="field"><span class="field-label">Description</span><textarea id="pull-request-body" class="textarea" rows="10"></textarea></label>
+        <label class="pr-draft"><span>Draft</span><span class="switch"><input type="checkbox" role="switch" id="pull-request-draft" checked /><span class="slider"></span></span></label>
+        <p id="pull-request-target" class="pr-target"></p>
+        <p id="pull-request-error" class="form-error" role="alert"></p>
+        <div class="dialog-actions"><button type="button" id="pull-request-cancel" class="btn btn-secondary">Cancel</button><button type="submit" id="pull-request-submit" class="btn btn-primary">Create pull request</button></div>
+      </form>
+    </dialog>
+
     <dialog id="confirm-dialog" class="confirm-dialog" aria-labelledby="confirm-title">
       <div class="confirm-shell">
         <h2 id="confirm-title">Are you sure?</h2>

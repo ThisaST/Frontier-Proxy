@@ -565,6 +565,32 @@ export interface TaskBranch {
   // Checks that ran in the worktree this branch came from, joined on the branch
   // name. Absent for a branch whose run predates verification.
   verification?: VerificationReport
+  // From the branch's upstream tracking ref: 'behind' means it has local commits
+  // that were not pushed yet. Absent for a branch that was never pushed.
+  pushed?: 'current' | 'behind'
+  // The pull (or merge) request opened from Review, kept in the branch's own git config.
+  pullRequestUrl?: string
+}
+
+// Where a repository's branches can be pushed, and whether a pull request can be
+// opened there with the forge CLI the user is signed in to. Carries no URL and no credential.
+export interface ForgeStatus {
+  cwd: string
+  remote?: string
+  host?: string
+  repo?: string
+  kind?: 'github' | 'gitlab'
+  cli?: 'gh' | 'glab'
+  ready: boolean
+  reason?: string
+  baseBranch?: string
+  canPush: boolean
+}
+
+export interface PullRequestInput {
+  title: string
+  body: string
+  draft: boolean
 }
 
 export interface BranchRepo {
@@ -832,6 +858,10 @@ export interface FrontierApi {
   readBranchFile(cwd: string, branch: string, path: string): Promise<string>
   mergeBranch(cwd: string, branch: string): Promise<BranchRepo[]>
   deleteBranch(cwd: string, branch: string): Promise<BranchRepo[]>
+  forgeStatus(cwd: string): Promise<ForgeStatus>
+  pushBranch(cwd: string, branch: string): Promise<BranchRepo[]>
+  openPullRequest(cwd: string, branch: string, input: PullRequestInput): Promise<BranchRepo[]>
+  openPullRequestPage(cwd: string, branch: string): Promise<void>
   clearFinishedTasks(): Promise<void>
   checkProviders(): Promise<AppSnapshot>
   updateProvider(patch: ProviderPatch): Promise<AppSnapshot>

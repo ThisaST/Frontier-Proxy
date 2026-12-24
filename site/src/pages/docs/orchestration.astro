@@ -89,6 +89,12 @@ import { url } from "../../lib/site";
     them per repository with each branch's commit subject, distance from HEAD, and per-file <code>+/-</code> counts
     measured from the merge base — then offers a diff view, <strong>Merge</strong>, and <strong>Delete</strong>.
   </p>
+  <p>
+    A branch can also be pushed and opened as a pull request (GitHub) or merge request (GitLab) with the
+    <code>gh</code> or <code>glab</code> CLI you are already signed in to. Frontier asks for no token, never
+    force-pushes, and shows the login command when the CLI is signed out. Other hosts can be pushed to, without the
+    pull request.
+  </p>
 
   <DocsFigure
     name="review"
@@ -102,7 +108,7 @@ import { url } from "../../lib/site";
       <thead><tr><th>Rule</th><th>Why</th></tr></thead>
       <tbody>
         <tr>
-          <td>Only branches named <code>frontier/*</code> can be diffed, merged, or deleted</td>
+          <td>Only branches named <code>frontier/*</code> can be diffed, pushed, merged, or deleted</td>
           <td class="muted">The Review screen can never touch your own branches.</td>
         </tr>
         <tr>
@@ -116,6 +122,10 @@ import { url } from "../../lib/site";
         <tr>
           <td>Merge and delete both require an explicit confirmation</td>
           <td class="muted">No destructive action happens on a single click.</td>
+        </tr>
+        <tr>
+          <td>Nothing is pushed until you confirm it, and never with force</td>
+          <td class="muted">Commits leave your machine only when you say so, and nothing on the remote is overwritten.</td>
         </tr>
       </tbody>
     </table>

@@ -48,9 +48,8 @@ A full pass on the desktop UI and the routing stack, landed as five phases on on
 
 **P7a — site re-theme** (this change) brings `site/` to the same Phosphor Console tokens
 and adds routing-advisor documentation and the narrowed API-key copy; see `site/` and the
-docs pages under `site/src/pages/docs/`. Still deferred (unchanged in Remaining work
-below): **forges** (opening pull requests through GitHub/GitLab/Bitbucket — credentials
-for these already fall under ADR 0002, implementation not started).
+docs pages under `site/src/pages/docs/`. **Forges** have since shipped for GitHub and GitLab
+through the user's own `gh`/`glab`, with no credential (Bitbucket is not supported).
 
 **P7b — responsive & accessibility** is done as well. The layout works from 1440 px down
 to 720 px wide (Electron `minWidth: 720`), with no horizontal page scroll in any view at
@@ -167,29 +166,28 @@ Streaming cloned every task and workspace per token. Snapshots are now coalesced
 ~60 ms trailing timer, with state changes flushing immediately; live text is untouched
 because it travels on its own channel.
 
+### Pull requests from Review ✅
+A reviewed branch can be pushed and opened as a pull or merge request through the user's own
+signed-in `gh` / `glab`. No forge token, no force push.
+
 ## Remaining work
 
 1. **Task templates & recipes** — save prompt + mode + agent + model + skills + cwd, run it
    from the ⌘K palette. Nothing in the app currently remembers a run's shape.
 2. **Scheduled and git-triggered runs** — templates on a schedule, or when a branch moves.
    Honest scope: only while the app is open, no daemon.
-3. **Forges — push / open PR through the user's own `gh`/`glab`** — the Review inbox
-   dead-ends at a local merge. Delegating the handoff to an already-authenticated CLI is
-   the same principle as delegating the models; a forge API credential (to open the PR
-   itself) already falls under [ADR 0002](docs/adr/0002-auxiliary-service-credentials.md)
-   as an auxiliary, non-agent service. Not started.
-4. **Quota forecasting** — project the burn rate against the reported window and offer to
+3. **Quota forecasting** — project the burn rate against the reported window and offer to
    shift the queue to a local model before the cap lands, instead of only reporting it.
-5. **Context compaction before a continuation overflows** — `contextTokens/contextWindow`
+4. **Context compaction before a continuation overflows** — `contextTokens/contextWindow`
    are tracked but purely informational today.
-6. **Run isolated for ordinary tasks** — worktree isolation is currently a privilege of
+5. **Run isolated for ordinary tasks** — worktree isolation is currently a privilege of
    orchestrate/bench/workspace turns; a plain task writes straight into the cwd.
-7. **Run report export** — markdown/HTML of a task (prompt, route receipt, activity, diff,
+6. **Run report export** — markdown/HTML of a task (prompt, route receipt, activity, diff,
    cost); doubles as a PR description.
-8. **Provider stream compatibility fixtures** — validate Codex and Copilot parsing against
+7. **Provider stream compatibility fixtures** — validate Codex and Copilot parsing against
    captured events from current CLI releases; consume exact Codex context occupancy if its
    JSON stream adds it.
-9. **A real screen-reader session** (VoiceOver/NVDA) has not been done yet. The contrast check
+8. **A real screen-reader session** (VoiceOver/NVDA) has not been done yet. The contrast check
    and the axe audit run on every pull request (`pnpm check:contrast`, `pnpm check:a11y`).
 
 ## GitHub Copilot CLI — extensible surfaces worth mirroring

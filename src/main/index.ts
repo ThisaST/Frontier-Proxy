@@ -113,6 +113,11 @@ function registerIpc(): void {
   ipcMain.handle('frontier:branch-file', (_event, cwd: string, branch: string, path: string) => engine.readBranchFile(cwd, branch, path))
   ipcMain.handle('frontier:merge-branch', (_event, cwd: string, branch: string) => engine.mergeBranch(cwd, branch))
   ipcMain.handle('frontier:delete-branch', (_event, cwd: string, branch: string) => engine.deleteBranch(cwd, branch))
+  ipcMain.handle('frontier:forge-status', (_event, cwd: string) => engine.forgeStatus(cwd))
+  ipcMain.handle('frontier:push-branch', (_event, cwd: string, branch: string) => engine.pushBranch(cwd, branch))
+  ipcMain.handle('frontier:open-pull-request', (_event, cwd: string, branch: string, input) => engine.openPullRequest(cwd, branch, input))
+  // The renderer names a branch, never a URL: the address is looked up and validated here.
+  ipcMain.handle('frontier:open-pull-request-page', async (_event, cwd: string, branch: string) => { await shell.openExternal(await engine.pullRequestPage(cwd, branch)) })
   ipcMain.handle('frontier:clear-finished', () => engine.clearFinishedTasks())
   ipcMain.handle('frontier:check-providers', () => engine.checkProviders())
   ipcMain.handle('frontier:update-provider', (_event, patch: ProviderPatch) => engine.updateProvider(patch))

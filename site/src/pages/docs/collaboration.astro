@@ -83,7 +83,7 @@ import { url, REPO_URL } from "../../lib/site";
     A participant marked <strong>edit-files</strong> runs in its own <code>git worktree</code> off HEAD on a branch
     named <code>frontier/ws-&lt;workspace&gt;/&lt;seq&gt;-&lt;handle&gt;</code>, commits its changes there, and the
     worktree is torn down. The reply carries a branch chip that opens the branch straight in the
-    <a href={url("docs/orchestration")}>Review</a> screen, where you can diff, merge, or delete it under the same
+    <a href={url("docs/orchestration")}>Review</a> screen, where you can diff, merge, delete, or open a pull request for it under the same
     safety rules as delegated and benched work. Participants without the capability run in the workspace folder
     itself.
   </p>

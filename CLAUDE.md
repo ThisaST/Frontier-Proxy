@@ -20,7 +20,8 @@ with that provider's own CLI (e.g. `copilot login`), not to inject a key from th
 
 **Narrow exception — auxiliary services** ([ADR 0002](docs/adr/0002-auxiliary-service-credentials.md)).
 A service that never runs a coding agent may hold an opt-in credential. Today that means the
-Jev routing advisor; forge APIs will follow. Such a credential is:
+Jev routing advisor. Pull requests are not one: they go through the user's own `gh`/`glab`
+login and need no credential here (see *Branch review inbox*). Such a credential is:
 - encrypted with `safeStorage` and kept in the main process only;
 - exposed to the renderer only as `hasKey`, and never logged or persisted in state;
 - redacted from errors.
@@ -358,6 +359,20 @@ Each branch also carries the **verification report** for the run that produced i
 report does not live in git, so `listBranchInbox(cwds, verificationFor?)` takes a lookup
 and the engine supplies it from `branchRecords()` (task subtasks + workspace turns, keyed
 by cwd+branch). `branches.ts` stays a pure git module that knows nothing about tasks.
+
+**Push and pull request** (`src/main/forge.ts`, no Electron import, `tests/forge.test.ts`) —
+a branch can also be pushed and opened as a pull (GitLab: merge) request, delegated to the
+`gh`/`glab` login the user already has. Frontier stores, reads and asks for **no forge token**,
+never runs a login command (it shows the command), never force-pushes, and strips userinfo
+from anything taken from a remote URL. `forgeStatus(cwd)` says where a branch would go (the
+current branch's upstream remote, else `origin`, else the only one) and, in words, why a pull
+request is unavailable. The engine refuses a cwd the inbox does not list. The request's address
+lives in the branch's own git config (`branch.<b>.frontier-pull-request`, removed with the
+branch), not in app state; the renderer never passes a URL — main looks it up and re-checks
+the host before opening it. Neither pushing nor opening records an outcome, and deleting a
+branch that **has a pull request is not a `discarded`**: its fate is decided on the forge.
+`pullRequestDraft` (`src/shared/pull-request.ts`) pre-fills the description with files and
+check results only — never the prompt or a local path.
 
 ## Verification lane (`src/main/verify.ts`)
 

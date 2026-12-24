@@ -7,7 +7,7 @@ import { freshDefaults } from '../shared/defaults'
 import { activeSessions, sessionWindowExpired } from '../shared/sessions'
 import { describeCandidate } from '../shared/model-profiles'
 import type {
-  ActivityEvent, AdvisorPreviewInput, AdvisorPreviewResult, AdvisorTestResult, AppSettings, AppSnapshot, BranchRepo, ChatContextItem, ContextSample, ControlPlaneProfile, ConversationTurn, CreateTaskInput, McpServerConfig, McpTestResult, OutcomeStats, ProviderConfig, ProviderPatch, ProviderRuntime, ProxyTask, ResolvedSkill, RoutingAdvice, RoutingAdvisorSettings, SessionInfo, SkillCatalog, StreamEvent, SubTask, TaskAttempt, TaskFileContent, TaskType, TaskWorkspaceSnapshot, UsageDay, UsageSample, VerificationReport, Workspace, WorkspaceEntry, WorkspaceStreamEvent, WorkspaceView
+  ActivityEvent, AdvisorPreviewInput, AdvisorPreviewResult, AdvisorTestResult, AppSettings, AppSnapshot, BranchRepo, ChatContextItem, ContextSample, ControlPlaneProfile, ConversationTurn, CreateTaskInput, ForgeStatus, McpServerConfig, McpTestResult, OutcomeStats, ProviderConfig, ProviderPatch, ProviderRuntime, ProxyTask, PullRequestInput, ResolvedSkill, RoutingAdvice, RoutingAdvisorSettings, SessionInfo, SkillCatalog, StreamEvent, SubTask, TaskAttempt, TaskFileContent, TaskType, TaskWorkspaceSnapshot, UsageDay, UsageSample, VerificationReport, Workspace, WorkspaceEntry, WorkspaceStreamEvent, WorkspaceView
 } from '../shared/types'
 
 // Tool names that mutate files, mapped to the change action to record.
@@ -36,6 +36,7 @@ import { tierFor } from '../shared/model-profiles'
 import { branchSlug, commitWorktree, createWorktree, isGitRepo, removeWorktree } from './worktree'
 import { branchChangeStats, branchFileDiff, deleteTaskBranch, listBranchInbox, mergeTaskBranch } from './branches'
 import { verifyWorktree } from './verify'
+import { forgeStatus, openPullRequest, pullRequestPageUrl, pushTaskBranch } from './forge'
 import { testMcpServer } from './mcp-test'
 import { JsonStore } from './store'
 import { contextPrompt, listWorkspaceEntries, loadTaskFile, loadTaskWorkspace, validateChatContext } from './taskfiles'
@@ -432,9 +433,43 @@ export class OrchestrationEngine extends EventEmitter {
   async listBranchInbox(): Promise<BranchRepo[]> {
     const records = this.branchRecords()
     return await listBranchInbox(
-      [...this.tasks.map((task) => task.cwd), ...this.workspaces.map((workspace) => workspace.cwd)],
+      this.reviewCwds(),
       (cwd, branch) => records.get(branchKey(cwd, branch))?.verification
     )
+  }
+
+  private reviewCwds(): string[] {
+    return [...this.tasks.map((task) => task.cwd), ...this.workspaces.map((workspace) => workspace.cwd)]
+  }
+
+  // Anything that reaches a remote is limited to the repositories the inbox itself lists.
+  private assertReviewRepo(cwd: string): void {
+    if (!this.reviewCwds().includes(cwd)) throw new Error('This folder is not one of the repositories under review.')
+  }
+
+  async forgeStatus(cwd: string): Promise<ForgeStatus> {
+    this.assertReviewRepo(cwd)
+    return await forgeStatus(cwd)
+  }
+
+  // Pushing and opening a pull request are not verdicts on the agent: no outcome is recorded.
+  async pushBranch(cwd: string, branch: string): Promise<BranchRepo[]> {
+    this.assertReviewRepo(cwd)
+    const status = await forgeStatus(cwd)
+    if (!status.canPush || !status.remote) throw new Error(status.reason ?? 'This repository has no remote to push to.')
+    await pushTaskBranch(cwd, branch, status.remote)
+    return await this.listBranchInbox()
+  }
+
+  async openPullRequest(cwd: string, branch: string, input: PullRequestInput): Promise<BranchRepo[]> {
+    this.assertReviewRepo(cwd)
+    await openPullRequest(cwd, branch, input)
+    return await this.listBranchInbox()
+  }
+
+  async pullRequestPage(cwd: string, branch: string): Promise<string> {
+    this.assertReviewRepo(cwd)
+    return await pullRequestPageUrl(cwd, branch)
   }
 
   async readBranchFile(cwd: string, branch: string, path: string): Promise<string> {
@@ -451,10 +486,11 @@ export class OrchestrationEngine extends EventEmitter {
   }
 
   async deleteBranch(cwd: string, branch: string): Promise<BranchRepo[]> {
-    // A branch already merged is being tidied up, not rejected.
-    const merged = (await this.listBranchInbox()).find((repo) => repo.cwd === cwd)?.branches.find((item) => item.branch === branch)?.merged
+    // A branch already merged is being tidied up, not rejected; one with a pull request has its
+    // fate decided on the forge, so deleting the local copy says nothing about it either.
+    const found = (await this.listBranchInbox()).find((repo) => repo.cwd === cwd)?.branches.find((item) => item.branch === branch)
     await deleteTaskBranch(cwd, branch)
-    if (!merged) await this.recordBranchVerdict(cwd, branch, 'discarded')
+    if (!found?.merged && !found?.pullRequestUrl) await this.recordBranchVerdict(cwd, branch, 'discarded')
     return await this.listBranchInbox()
   }
 

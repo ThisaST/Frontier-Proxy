@@ -19,8 +19,9 @@ import { url } from "../../lib/site";
   <h2>The one narrow exception: auxiliary services</h2>
   <p>
     A service that never runs a coding agent — never generates text, never edits a file, never runs on your behalf —
-    may hold an opt-in credential. Today that is the <a href={url("docs/routing")}>Jev routing advisor</a>; a forge
-    API to open pull requests through your own <code>gh</code>/<code>glab</code> login is planned under the same rule.
+    may hold an opt-in credential. Today that is the <a href={url("docs/routing")}>Jev routing advisor</a>.
+    Pull requests need no such credential: the <a href={url("docs/orchestration")}>Review screen</a> pushes a branch and
+    opens one only when you click, through your own signed-in <code>git</code> and <code>gh</code>/<code>glab</code>.
     See <a href="https://github.com/ThisaST/Frontier-Proxy/blob/main/docs/adr/0002-auxiliary-service-credentials.md" rel="noopener">ADR 0002</a>.
   </p>
   <ul class="ticks">

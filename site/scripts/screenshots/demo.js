@@ -78,6 +78,7 @@ const branches = [
 ]
 window.__results = {
   listBranchInbox: () => [{ cwd: CWD, name: 'todo-api', currentBranch: 'main', dirty: false, branches }],
+  forgeStatus: () => ({ cwd: CWD, remote: 'origin', host: 'github.com', repo: 'demo/todo-api', kind: 'github', cli: 'gh', ready: true, canPush: true, baseBranch: 'main' }),
   listSkills: () => ({ skills: [], roots: [] }), listWorkspaceEntries: () => [],
   previewControlPlane: () => ({ args: [], promptPrefix: '' }),
   getTaskWorkspace: () => ({ entries: [{ kind: 'folder', name: 'src', path: 'src' }, { kind: 'folder', name: 'auth', path: 'src/auth' }, { kind: 'file', name: 'tokens.ts', path: 'src/auth/tokens.ts' }, { kind: 'folder', name: 'tests', path: 'tests' }, { kind: 'file', name: 'rotation.test.ts', path: 'tests/auth/rotation.test.ts' }], changes: tasks[0].filesChanged }),

@@ -4,9 +4,9 @@
 // those.
 import {
   AlertTriangle as TriangleAlert, Building2, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Circle, Clock,
-  Command, Cpu, Eye, FileText, Folder, FolderOpen, GitBranch, House, ListChecks, LoaderCircle, Maximize2,
+  Command, Cpu, Eye, FileText, Folder, FolderOpen, GitBranch, GitPullRequest, House, ListChecks, LoaderCircle, Maximize2,
   Merge, Minimize2, MessagesSquare, MoreHorizontal, Palette, PanelBottom, PanelLeft, PanelRight, PanelRightClose, Paperclip, Plug, Plus, Radar, RefreshCw, Scale,
-  Search, Settings, Sparkle, Terminal, Trash2, Users, UserPlus, Wrench, X
+  Search, Settings, Sparkle, Terminal, Trash2, Upload, Users, UserPlus, Wrench, X
 } from 'lucide'
 
 const ICONS = {
@@ -46,6 +46,8 @@ const ICONS = {
   'cap-edit': GitBranch,
   branch: GitBranch,
   merge: Merge,
+  'pull-request': GitPullRequest,
+  push: Upload,
   waiting: Clock,
   alert: TriangleAlert,
   more: MoreHorizontal,

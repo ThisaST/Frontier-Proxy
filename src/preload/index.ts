@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { AdvisorPreviewInput, AdvisorPreviewResult, AdvisorTestResult, AppSettings, AppSnapshot, BranchRepo, ChatContextItem, ControlPlaneProfile, CreateTaskInput, FrontierApi, McpServerConfig, McpTestResult, ProviderPatch, ProxyTask, SelectedImage, SkillCatalog, StreamEvent, TaskFileContent, TaskWorkspaceSnapshot, WorkspaceEntry, WorkspaceParticipant, WorkspaceStreamEvent } from '../shared/types'
+import type { AdvisorPreviewInput, AdvisorPreviewResult, AdvisorTestResult, AppSettings, AppSnapshot, BranchRepo, ChatContextItem, ControlPlaneProfile, CreateTaskInput, ForgeStatus, FrontierApi, McpServerConfig, McpTestResult, ProviderPatch, ProxyTask, PullRequestInput, SelectedImage, SkillCatalog, StreamEvent, TaskFileContent, TaskWorkspaceSnapshot, WorkspaceEntry, WorkspaceParticipant, WorkspaceStreamEvent } from '../shared/types'
 
 const api: FrontierApi = {
   getSnapshot: () => ipcRenderer.invoke('frontier:snapshot') as Promise<AppSnapshot>,
@@ -18,6 +18,10 @@ const api: FrontierApi = {
   readBranchFile: (cwd: string, branch: string, path: string) => ipcRenderer.invoke('frontier:branch-file', cwd, branch, path) as Promise<string>,
   mergeBranch: (cwd: string, branch: string) => ipcRenderer.invoke('frontier:merge-branch', cwd, branch) as Promise<BranchRepo[]>,
   deleteBranch: (cwd: string, branch: string) => ipcRenderer.invoke('frontier:delete-branch', cwd, branch) as Promise<BranchRepo[]>,
+  forgeStatus: (cwd: string) => ipcRenderer.invoke('frontier:forge-status', cwd) as Promise<ForgeStatus>,
+  pushBranch: (cwd: string, branch: string) => ipcRenderer.invoke('frontier:push-branch', cwd, branch) as Promise<BranchRepo[]>,
+  openPullRequest: (cwd: string, branch: string, input: PullRequestInput) => ipcRenderer.invoke('frontier:open-pull-request', cwd, branch, input) as Promise<BranchRepo[]>,
+  openPullRequestPage: (cwd: string, branch: string) => ipcRenderer.invoke('frontier:open-pull-request-page', cwd, branch) as Promise<void>,
   clearFinishedTasks: () => ipcRenderer.invoke('frontier:clear-finished') as Promise<void>,
   checkProviders: () => ipcRenderer.invoke('frontier:check-providers') as Promise<AppSnapshot>,
   updateProvider: (patch: ProviderPatch) => ipcRenderer.invoke('frontier:update-provider', patch) as Promise<AppSnapshot>,

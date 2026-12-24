@@ -1293,7 +1293,7 @@ export class OrchestrationEngine extends EventEmitter {
         ? `${(lane.usageInputTokens ?? 0).toLocaleString()} in / ${(lane.usageOutputTokens ?? 0).toLocaleString()} out`
         : 'not reported'
       const diff = lane.filesTouched ? `${lane.filesTouched} file${lane.filesTouched === 1 ? '' : 's'} +${lane.additions ?? 0}/−${lane.deletions ?? 0}` : 'no file changes'
-      return `| **${lane.title}**${lane.model ? `<br>${lane.model}` : ''} | ${lane.status} | ${benchChecks(lane)} | ${diff} | ${elapsed} | ${tokens} | ${lane.branch && lane.committed ? `\`${lane.branch}\`` : '—'} |`
+      return `| **${lane.title}**${lane.model ? ` · ${lane.model}` : ''} | ${lane.status} | ${benchChecks(lane)} | ${diff} | ${elapsed} | ${tokens} | ${lane.branch && lane.committed ? `\`${lane.branch}\`` : '—'} |`
     })
     const errors = lanes.filter((lane) => lane.error).map((lane) => `- **${lane.title}** — ${lane.error}`)
     return [
